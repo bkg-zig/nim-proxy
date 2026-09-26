@@ -288,7 +288,7 @@ impl StoredConfig {
     /// Derive the immutable runtime snapshot the request paths consume.
     pub fn runtime(&self) -> crate::Config {
         crate::Config {
-            base_url: self.upstream.base_url.trim_end_matches('/').to_owned(),
+            base_url: normalize_base_url(&self.upstream.base_url),
             max_wait: Duration::from_secs(self.limits.max_wait_secs),
             heartbeat: Duration::from_secs(self.limits.heartbeat_secs),
             models_ttl: Duration::from_secs(self.limits.models_ttl_secs),
@@ -395,6 +395,17 @@ fn label_ok(s: &str, max: usize) -> bool {
 /// metadata endpoint (169.254.169.254) and has no legitimate NIM use, so
 /// blocking it defangs the setup-probe SSRF while still allowing loopback
 /// and RFC1918 hosts (local and LAN self-hosted NIM are real use cases).
+pub fn normalize_base_url(base: &str) -> String {
+    let trimmed = base.trim().trim_end_matches('/');
+    if trimmed.ends_with("/v1") {
+        trimmed[..trimmed.len() - 3]
+            .trim_end_matches('/')
+            .to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
 pub fn check_base_url(base: &str) -> Result<(), String> {
     let rest = base
         .strip_prefix("http://")
@@ -1101,6 +1112,22 @@ mod tests {
         let mut sc = claimed();
         sc.users.clear();
         validate(&sc).expect("recovery store loads");
+    }
+
+    #[test]
+    fn normalize_base_url_removes_optional_v1_suffix() {
+        assert_eq!(
+            normalize_base_url("https://integrate.api.nvidia.com"),
+            "https://integrate.api.nvidia.com"
+        );
+        assert_eq!(
+            normalize_base_url("https://integrate.api.nvidia.com/v1"),
+            "https://integrate.api.nvidia.com"
+        );
+        assert_eq!(
+            normalize_base_url("https://integrate.api.nvidia.com/v1/"),
+            "https://integrate.api.nvidia.com"
+        );
     }
 
     #[test]

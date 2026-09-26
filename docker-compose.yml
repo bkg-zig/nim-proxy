@@ -9,10 +9,10 @@ services:
       # it, complete the first-run setup wizard (creates the superuser; keep the
       # /v1 API in keyed mode), put TLS in front (nginx/Caddy or your platform's
       # edge) with TRUST_PROXY=true, then set PUBLISH_HOST=0.0.0.0 in .env.
-      - "${PUBLISH_HOST:-127.0.0.1}:8000:8000"
+      - "${PUBLISH_HOST:-0.0.0.0}:9090:9090"
     env_file: .env
     read_only: true
-    cap_drop: [ALL]
+    cap_drop: [ ALL ]
     security_opt:
       - no-new-privileges:true
     volumes:
