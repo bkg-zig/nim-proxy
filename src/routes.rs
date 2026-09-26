@@ -37,6 +37,7 @@ pub const API_SETTINGS_USERS: &str = "/settings/users";
 pub const API_SETTINGS_ACCOUNT: &str = "/settings/account";
 pub const API_SETTINGS_LOCALE: &str = "/settings/locale";
 pub const API_SETTINGS_VALIDATE_KEY: &str = "/settings/validate-key";
+pub const API_SETTINGS_ROUTER: &str = "/settings/router";
 
 pub const HEALTH: &str = "/health";
 pub const LOGIN: &str = "/login";

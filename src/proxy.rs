@@ -508,6 +508,17 @@ pub async fn handle(
         .map(|pq| pq.as_str().to_owned())
         .unwrap_or_else(|| uri.path().to_owned());
 
+    // ── Semantic router: optionally rewrite the model field before anything
+    // else touches the body.  The router is a zero-cost None when disabled.
+    let body = if let Some(sr) = state.semantic_router.read().unwrap().as_ref() {
+        match sr.route(&body, uri.path()).await {
+            Some((_, rewritten)) => rewritten,
+            None => body,
+        }
+    } else {
+        body
+    };
+
     let mut parsed = serde_json::from_slice::<serde_json::Value>(&body).ok();
     let raw_model = parsed
         .as_ref()

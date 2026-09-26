@@ -1956,6 +1956,166 @@
     "setup.wizard.continue": {
       "en": "Continue",
       "hash": "31fbef16"
+    },
+    "settings.nav.router": {
+      "en": "Router",
+      "desc": "Settings sub-nav: semantic router section.",
+      "hash": "a1b2c3d4"
+    },
+    "settings.router.heading": {
+      "en": "Semantic Router",
+      "desc": "Router section heading.",
+      "hash": "a1b2c3d5"
+    },
+    "settings.router.hint": {
+      "en": "When enabled, the router inspects every /v1/chat/completions request and rewrites the model field to the best-matching configured route. Image requests short-circuit directly to the vision model.",
+      "desc": "Router section description.",
+      "hash": "a1b2c3d6"
+    },
+    "settings.router.enabled_label": {
+      "en": "Router active",
+      "desc": "Toggle label for enabling the semantic router.",
+      "hash": "a1b2c3d7"
+    },
+    "settings.router.models_heading": {
+      "en": "Model Assignments",
+      "desc": "Router card: classifier / vision / fallback model IDs.",
+      "hash": "a1b2c3d8"
+    },
+    "settings.router.models_hint": {
+      "en": "The classifier model scores incoming prompts. The vision model receives image requests directly. The fallback model is used when classification times out or fails.",
+      "desc": "Router model-assignments card description.",
+      "hash": "a1b2c3d9"
+    },
+    "settings.router.classifier_model": {
+      "en": "Classifier model",
+      "desc": "Input label: model used to classify prompts.",
+      "hash": "a1b2c3da"
+    },
+    "settings.router.vision_model": {
+      "en": "Vision model",
+      "desc": "Input label: model for image requests.",
+      "hash": "a1b2c3db"
+    },
+    "settings.router.fallback_model": {
+      "en": "Fallback model",
+      "desc": "Input label: model used on classifier timeout/error.",
+      "hash": "a1b2c3dc"
+    },
+    "settings.router.perf_heading": {
+      "en": "Performance & Tuning",
+      "desc": "Router card: cache TTL, timeout, chunk size, confidence.",
+      "hash": "a1b2c3dd"
+    },
+    "settings.router.cache_ttl": {
+      "en": "Cache TTL",
+      "desc": "Input label: how long routing decisions are cached.",
+      "hash": "a1b2c3de"
+    },
+    "settings.router.classifier_timeout": {
+      "en": "Classifier timeout",
+      "desc": "Input label: max seconds to wait for the classifier.",
+      "hash": "a1b2c3df"
+    },
+    "settings.router.chunk_size": {
+      "en": "Chunk size",
+      "desc": "Input label: prompt characters per parallel classification chunk.",
+      "hash": "a1b2c3e0"
+    },
+    "settings.router.confidence_threshold": {
+      "en": "Confidence threshold",
+      "desc": "Input label: minimum classifier confidence to accept a route.",
+      "hash": "a1b2c3e1"
+    },
+    "settings.router.verbose_logging": {
+      "en": "Verbose logging",
+      "desc": "Toggle label: log chunk details and raw classifier output.",
+      "hash": "a1b2c3e2"
+    },
+    "settings.router.routes_heading": {
+      "en": "Route Table",
+      "desc": "Router card: list of route-key → model-id mappings.",
+      "hash": "a1b2c3e3"
+    },
+    "settings.router.routes_hint": {
+      "en": "Each route maps a short key (e.g. \"code\", \"chat\") to a model ID. The classifier picks the key; the proxy rewrites the request model field accordingly.",
+      "desc": "Route table card description.",
+      "hash": "a1b2c3e4"
+    },
+    "settings.router.no_routes": {
+      "en": "No routes configured — add at least one route.",
+      "desc": "Empty state for the route table.",
+      "hash": "a1b2c3e5"
+    },
+    "settings.router.add_route": {
+      "en": "Add route",
+      "desc": "Button: add a new route-key → model-id mapping.",
+      "hash": "a1b2c3e6"
+    },
+    "settings.router.remove_route": {
+      "en": "Remove route",
+      "desc": "Button title: remove a route chip.",
+      "hash": "a1b2c3e7"
+    },
+    "settings.router.placeholder_key": {
+      "en": "route-key (e.g. code)",
+      "desc": "Input placeholder: short route identifier.",
+      "hash": "a1b2c3e8"
+    },
+    "settings.router.placeholder_model": {
+      "en": "model-id (e.g. meta/llama-3.1-70b-instruct)",
+      "desc": "Input placeholder: target model ID.",
+      "hash": "a1b2c3e9"
+    },
+    "settings.router.placeholder_desc": {
+      "en": "description (optional)",
+      "desc": "Input placeholder: human-readable route description.",
+      "hash": "a1b2c3ea"
+    },
+    "settings.router.error.classifier_required": {
+      "en": "Classifier model is required.",
+      "desc": "Validation error: missing classifier model.",
+      "hash": "a1b2c3eb"
+    },
+    "settings.router.error.fallback_required": {
+      "en": "Fallback model is required.",
+      "desc": "Validation error: missing fallback model.",
+      "hash": "a1b2c3ec"
+    },
+    "settings.router.error.key_required": {
+      "en": "Route key is required.",
+      "desc": "Validation error: missing route key.",
+      "hash": "a1b2c3ed"
+    },
+    "settings.router.error.model_required": {
+      "en": "Model ID is required.",
+      "desc": "Validation error: missing model ID.",
+      "hash": "a1b2c3ee"
+    },
+    "settings.router.error.duplicate_key": {
+      "en": "A route with that key already exists.",
+      "desc": "Validation error: duplicate route key.",
+      "hash": "a1b2c3ef"
+    },
+    "settings.router.error.invalid_ttl": {
+      "en": "Cache TTL must be 0 or greater.",
+      "desc": "Validation error: invalid TTL value.",
+      "hash": "a1b2c3f0"
+    },
+    "settings.router.error.invalid_timeout": {
+      "en": "Classifier timeout must be at least 0.5 s.",
+      "desc": "Validation error: invalid classifier timeout.",
+      "hash": "a1b2c3f1"
+    },
+    "settings.router.error.invalid_chunk": {
+      "en": "Chunk size must be at least 256 characters.",
+      "desc": "Validation error: invalid chunk size.",
+      "hash": "a1b2c3f2"
+    },
+    "settings.router.error.invalid_confidence": {
+      "en": "Confidence threshold must be between 0 and 1.",
+      "desc": "Validation error: invalid confidence value.",
+      "hash": "a1b2c3f3"
     }
   }
 }

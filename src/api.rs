@@ -250,6 +250,24 @@ pub struct ConfigResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub users: Option<Vec<UserRow>>,
+    /// Semantic router config — always present (disabled state is still useful
+    /// to show in the UI so the operator can enable it).
+    pub router: RouterSettings,
+}
+
+/// Router configuration as served to the Settings page.
+#[derive(Serialize, ToSchema)]
+pub struct RouterSettings {
+    pub enabled: bool,
+    pub classifier_model: String,
+    pub vision_model: String,
+    pub fallback_model: String,
+    pub cache_ttl_seconds: u64,
+    pub classifier_timeout_seconds: f64,
+    pub chunk_size_chars: usize,
+    pub confidence_threshold: f64,
+    pub verbose_logging: bool,
+    pub models: Vec<crate::config::ModelEntry>,
 }
 
 /// A stored client key. The secret itself is never served back — only the

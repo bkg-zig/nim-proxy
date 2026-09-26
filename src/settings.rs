@@ -545,6 +545,19 @@ pub async fn api_config(
         (None, None)
     };
 
+    let router = crate::api::RouterSettings {
+        enabled: sc.router.enabled,
+        classifier_model: sc.router.classifier_model.clone(),
+        vision_model: sc.router.vision_model.clone(),
+        fallback_model: sc.router.fallback_model.clone(),
+        cache_ttl_seconds: sc.router.cache_ttl_seconds,
+        classifier_timeout_seconds: sc.router.classifier_timeout_seconds,
+        chunk_size_chars: sc.router.chunk_size_chars,
+        confidence_threshold: sc.router.confidence_threshold,
+        verbose_logging: sc.router.verbose_logging,
+        models: sc.router.models.clone(),
+    };
+
     axum::Json(ConfigResponse {
         client_keys,
         locale: sc.user(&username).and_then(|user| user.locale.clone()),
@@ -555,12 +568,92 @@ pub async fn api_config(
             enabled: pool.len(),
         },
         role,
+        router,
         server,
         username,
         users,
     })
     .into_response()
 }
+
+/// Patch payload for `POST /api/settings/router`.
+/// Every field is optional — only supplied fields are applied.
+#[derive(Deserialize, ToSchema)]
+pub struct RouterReq {
+    #[serde(default)]
+    enabled: Option<bool>,
+    #[serde(default)]
+    classifier_model: Option<String>,
+    #[serde(default)]
+    vision_model: Option<String>,
+    #[serde(default)]
+    fallback_model: Option<String>,
+    #[serde(default)]
+    cache_ttl_seconds: Option<u64>,
+    #[serde(default)]
+    classifier_timeout_seconds: Option<f64>,
+    #[serde(default)]
+    chunk_size_chars: Option<usize>,
+    #[serde(default)]
+    confidence_threshold: Option<f64>,
+    #[serde(default)]
+    verbose_logging: Option<bool>,
+    /// When present, replaces the entire route table.
+    #[serde(default)]
+    models: Option<Vec<crate::config::ModelEntry>>,
+}
+
+/// `POST /api/settings/router` — admin-only patch for the semantic router.
+#[utoipa::path(
+    post,
+    path = "/api/settings/router",
+    tag = "settings",
+    request_body = RouterReq,
+    responses(
+        (status = 200, description = "Router config saved", body = OkResponse),
+        (status = 400, description = "Validation error", body = ApiError),
+        (status = 401, description = "No session", body = ApiError),
+        (status = 403, description = "Admin required", body = ApiError),
+    ),
+)]
+pub async fn router_settings(
+    State(state): State<Arc<AppState>>,
+    Extension(Identity(username)): Extension<Identity>,
+    ApiJson(req): ApiJson<RouterReq>,
+) -> Response {
+    let mut guard = state.store.lock().unwrap();
+    let Some(role) = role_of(&guard, &username) else {
+        return stale_session();
+    };
+    if !role.is_admin() {
+        return forbidden();
+    }
+
+    let mut candidate = guard.clone();
+    let r = &mut candidate.router;
+
+    if let Some(v) = req.enabled                    { r.enabled = v; }
+    if let Some(v) = req.classifier_model           { r.classifier_model = v; }
+    if let Some(v) = req.vision_model               { r.vision_model = v; }
+    if let Some(v) = req.fallback_model             { r.fallback_model = v; }
+    if let Some(v) = req.cache_ttl_seconds          { r.cache_ttl_seconds = v; }
+    if let Some(v) = req.classifier_timeout_seconds { r.classifier_timeout_seconds = v; }
+    if let Some(v) = req.chunk_size_chars           { r.chunk_size_chars = v; }
+    if let Some(v) = req.confidence_threshold       { r.confidence_threshold = v; }
+    if let Some(v) = req.verbose_logging            { r.verbose_logging = v; }
+    if let Some(v) = req.models                     { r.models = v; }
+
+    match commit(&state, &mut guard, candidate) {
+        Ok(()) => {
+            // Rebuild the semantic router atomically after the config swap.
+            let new_router = crate::build_router(&*guard, &state.http);
+            *state.semantic_router.write().unwrap() = new_router;
+            axum::Json(OkResponse { ok: true }).into_response()
+        }
+        Err(e) => json_error(StatusCode::BAD_REQUEST, "router_config_error", e),
+    }
+}
+
 
 /// Exactly one of `add` / `remove` / `set` per request.
 #[derive(Deserialize, ToSchema)]

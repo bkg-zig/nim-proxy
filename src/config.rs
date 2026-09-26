@@ -42,8 +42,67 @@ pub struct StoredConfig {
     #[serde(default)]
     pub governor: GovernorCfg,
     #[serde(default)]
+    pub router: RouterCfg,
+    #[serde(default)]
     pub users: Vec<User>,
 }
+
+/// A single semantic route: classifier key → model ID.
+#[derive(Serialize, Deserialize, Clone, Debug, utoipa::ToSchema)]
+pub struct ModelEntry {
+    pub route_key: String,
+    pub model_id: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+/// Configuration for the optional semantic classifier router.
+/// All fields carry sane defaults so an existing `config.json`
+/// without a `router` key boots cleanly (fail-open: router disabled).
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct RouterCfg {
+    /// Whether to activate the router for every `/v1/chat/completions` call.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Model ID used to classify prompts (calls the same upstream).
+    #[serde(default)]
+    pub classifier_model: String,
+    /// Model ID for requests that contain image content (short-circuit).
+    #[serde(default)]
+    pub vision_model: String,
+    /// Model ID used when classification times out or returns an unknown key.
+    #[serde(default)]
+    pub fallback_model: String,
+    /// Seconds a routing decision is valid in the SHA-256-keyed prompt cache.
+    #[serde(default = "default_cache_ttl")]
+    pub cache_ttl_seconds: u64,
+    /// Maximum seconds to wait for a single classifier response.
+    #[serde(default = "default_classifier_timeout")]
+    pub classifier_timeout_seconds: f64,
+    /// Prompt characters per parallel classification chunk (~512 tokens).
+    #[serde(default = "default_chunk_size")]
+    pub chunk_size_chars: usize,
+    /// Minimum classifier confidence (0–1) required to accept a route key.
+    #[serde(default = "default_confidence_threshold")]
+    pub confidence_threshold: f64,
+    /// Emit chunk-level detail and raw classifier output in the proxy log.
+    #[serde(default)]
+    pub verbose_logging: bool,
+    /// Ordered list of route-key → model-id mappings.
+    #[serde(default)]
+    pub models: Vec<ModelEntry>,
+}
+
+impl Default for RouterCfg {
+    fn default() -> Self {
+        serde_json::from_str("{}").expect("all RouterCfg fields have defaults")
+    }
+}
+
+fn default_cache_ttl() -> u64 { 300 }
+fn default_classifier_timeout() -> f64 { 3.0 }
+fn default_chunk_size() -> usize { 2048 }
+fn default_confidence_threshold() -> f64 { 0.7 }
 
 impl Default for StoredConfig {
     fn default() -> Self {

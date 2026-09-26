@@ -40,22 +40,31 @@ async function loadSettings(afterSave = false) {
 const TRASH = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4h11M6.5 4V2.5h3V4M4 4l.8 9.5h6.4L12 4M6.5 7v4M9.5 7v4"/></svg>';
 const LOCK = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2"/></svg>';
 const SICONS = {
-  access: '<svg viewBox="0 0 16 16"><circle cx="11" cy="5" r="2.5"/><path d="M9.2 6.8L2.5 13.5M4.8 11.2l1.5 1.5"/></svg>',
-  server: '<svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="4.5" rx="1.5"/><rect x="2" y="9" width="12" height="4.5" rx="1.5"/><path d="M4.6 4.75h.01M4.6 11.25h.01"/></svg>',
-  users: '<svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.2"/><path d="M2 13.5c.5-2.4 2-3.6 4-3.6s3.5 1.2 4 3.6M10.4 3.6a2.2 2.2 0 010 3.8M11.8 10c1.3.5 2 1.6 2.3 3.5"/></svg>',
+  access:  '<svg viewBox="0 0 16 16"><circle cx="11" cy="5" r="2.5"/><path d="M9.2 6.8L2.5 13.5M4.8 11.2l1.5 1.5"/></svg>',
+  server:  '<svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="4.5" rx="1.5"/><rect x="2" y="9" width="12" height="4.5" rx="1.5"/><path d="M4.6 4.75h.01M4.6 11.25h.01"/></svg>',
+  router:  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M4.1 4.1l1.4 1.4M10.5 10.5l1.4 1.4M4.1 11.9l1.4-1.4M10.5 5.5l1.4-1.4"/></svg>',
+  users:   '<svg viewBox="0 0 16 16"><circle cx="6" cy="5.5" r="2.2"/><path d="M2 13.5c.5-2.4 2-3.6 4-3.6s3.5 1.2 4 3.6M10.4 3.6a2.2 2.2 0 010 3.8M11.8 10c1.3.5 2 1.6 2.3 3.5"/></svg>',
   account: '<svg viewBox="0 0 16 16"><circle cx="8" cy="5" r="2.5"/><path d="M3 14c.6-2.8 2.4-4.2 5-4.2s4.4 1.4 5 4.2"/></svg>',
 };
 
 function renderSettings() {
-  const subs = [['access', 'settings.nav.access'], ['server', 'settings.nav.server'], ['users', 'settings.nav.users'], ['account', 'settings.nav.account']]
-    .filter(([id]) => id === 'access' || id === 'account' || (id === 'server' ? !!SET.server : !!SET.users));
+  const subs = [
+    ['access',  'settings.nav.access'],
+    ['server',  'settings.nav.server'],
+    ['router',  'settings.nav.router'],
+    ['users',   'settings.nav.users'],
+    ['account', 'settings.nav.account'],
+  ].filter(([id]) =>
+    id === 'access' || id === 'account' || id === 'router' ||
+    (id === 'server' ? !!SET.server : !!SET.users)
+  );
   if (!subs.some(([id]) => id === setSub)) setSub = 'access';
   $('setnav').innerHTML = subs.map(([id, label]) =>
-    `<button data-sub="${id}"${id === setSub ? ' aria-current="page"' : ''}><span class="nbar"></span>${SICONS[id]}<span data-i18n="${label}"></span></button>`).join('');
+    `<button data-sub="${id}"${id === setSub ? ' aria-current="page"' : ''}><span class="nbar"></span>${SICONS[id]}<span class="label" data-i18n="${label}"></span></button>`).join('');
   applyStatic($('setnav'));
   for (const b of $('setnav').querySelectorAll('button'))
     b.addEventListener('click', () => { setSub = b.dataset.sub; renderSettings(); });
-  ({ access: renderAccess, server: renderServer, users: renderUsers, account: renderAccount })[setSub]();
+  ({ access: renderAccess, server: renderServer, router: renderRouter, users: renderUsers, account: renderAccount })[setSub]();
 }
 
 /* live lane state for one key row (also patched in place by the 5s refresh) */
@@ -373,6 +382,182 @@ function renderServer() {
     } catch (e) { note('history-err', e.message); }
   });
 }
+
+
+/* ── Router ──────────────────────────────────────────────────────────────── */
+function renderRouter() {
+  const R = SET.router || { enabled: false, classifier_model: '', vision_model: '', fallback_model: '', cache_ttl_seconds: 300, classifier_timeout_seconds: 3.0, chunk_size_chars: 2048, confidence_threshold: 0.7, verbose_logging: false, models: [] };
+
+  /* build model-route chips from the live list */
+  const routeChips = () => (R.models || []).map((m, i) =>
+    `<span class="ochip"><span title="${escapeHtml(m.route_key)}">${escapeHtml(m.route_key)}</span><b>${escapeHtml(m.model_id)}</b>${m.description ? `<span class="kmeta" data-style="display:inline;margin-left:4px">${escapeHtml(m.description)}</span>` : ''}<button data-routedel="${i}" data-i18n-attr="title:settings.router.remove_route">×</button></span>`
+  ).join('') || `<span class="kmeta" data-i18n="settings.router.no_routes"></span>`;
+
+  $('setbody').innerHTML = `
+    <div class="card mb">
+      <h2>
+        <svg class="hic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M8 2v2M8 12v2M2 8h2M12 8h2M4.1 4.1l1.4 1.4M10.5 10.5l1.4 1.4M4.1 11.9l1.4-1.4M10.5 5.5l1.4-1.4" stroke="var(--green)" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span data-i18n="settings.router.heading"></span>
+        <span data-style="margin-left:auto;display:inline-flex;align-items:center;gap:8px">
+          <span class="kmeta" data-i18n="settings.router.enabled_label"></span>
+          <button class="tog" type="button" id="router-tog" aria-pressed="${!!R.enabled}" data-i18n-attr="aria-label:settings.router.enabled_label"></button>
+        </span>
+      </h2>
+      <p class="shint" data-i18n="settings.router.hint"></p>
+      <div class="serr" id="router-tog-err"></div>
+    </div>
+
+    <div class="card mb">
+      <h2><span data-i18n="settings.router.models_heading"></span> <button class="pbtn" id="save-router-core" data-style="margin-left:auto" data-i18n="settings.common.save"></button></h2>
+      <p class="shint" data-i18n="settings.router.models_hint"></p>
+
+      <div class="limgrid" data-style="margin-top:6px">
+        <div>
+          <label class="slabel" for="router-classifier" data-i18n="settings.router.classifier_model"></label>
+          <input id="router-classifier" class="sin" data-style="width:100%" value="${escapeHtml(R.classifier_model)}" spellcheck="false" autocomplete="off">
+        </div>
+        <div>
+          <label class="slabel" for="router-vision" data-i18n="settings.router.vision_model"></label>
+          <input id="router-vision" class="sin" data-style="width:100%" value="${escapeHtml(R.vision_model)}" spellcheck="false" autocomplete="off">
+        </div>
+        <div>
+          <label class="slabel" for="router-fallback" data-i18n="settings.router.fallback_model"></label>
+          <input id="router-fallback" class="sin" data-style="width:100%" value="${escapeHtml(R.fallback_model)}" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+      <div class="serr" id="router-core-err"></div>
+    </div>
+
+    <div class="card mb">
+      <h2><span data-i18n="settings.router.perf_heading"></span> <button class="pbtn" id="save-router-perf" data-style="margin-left:auto" data-i18n="settings.common.save"></button></h2>
+      <div class="limgrid" data-style="margin-top:6px">
+        <div>
+          <label class="slabel" for="router-ttl" data-i18n="settings.router.cache_ttl"></label>
+          <span class="rpmwrap" data-style="display:flex">
+            <input id="router-ttl" class="sin" data-style="width:100%;text-align:right" type="number" min="0" step="1" value="${+R.cache_ttl_seconds}">
+            <span class="unitl" data-i18n="settings.server.unit.seconds"></span>
+          </span>
+        </div>
+        <div>
+          <label class="slabel" for="router-timeout" data-i18n="settings.router.classifier_timeout"></label>
+          <span class="rpmwrap" data-style="display:flex">
+            <input id="router-timeout" class="sin" data-style="width:100%;text-align:right" type="number" min="0.5" max="30" step="0.5" value="${+R.classifier_timeout_seconds}">
+            <span class="unitl" data-i18n="settings.server.unit.seconds"></span>
+          </span>
+        </div>
+        <div>
+          <label class="slabel" for="router-chunk" data-i18n="settings.router.chunk_size"></label>
+          <span class="rpmwrap" data-style="display:flex">
+            <input id="router-chunk" class="sin" data-style="width:100%;text-align:right" type="number" min="256" max="32768" step="256" value="${+R.chunk_size_chars}">
+            <span class="unitl" data-style="font:400 10.5px var(--mono);color:var(--ink-3)">chars</span>
+          </span>
+        </div>
+        <div>
+          <label class="slabel" for="router-conf" data-i18n="settings.router.confidence_threshold"></label>
+          <span class="rpmwrap" data-style="display:flex">
+            <input id="router-conf" class="sin" data-style="width:100%;text-align:right" type="number" min="0" max="1" step="0.05" value="${+R.confidence_threshold}">
+          </span>
+        </div>
+      </div>
+      <div data-style="display:flex;align-items:center;gap:10px;margin-top:14px">
+        <button class="tog" type="button" id="router-verbose" aria-pressed="${!!R.verbose_logging}" data-i18n-attr="aria-label:settings.router.verbose_logging"></button>
+        <span data-style="font-size:12.5px" data-i18n="settings.router.verbose_logging"></span>
+      </div>
+      <div class="serr" id="router-perf-err"></div>
+    </div>
+
+    <div class="card">
+      <h2><span data-i18n="settings.router.routes_heading"></span></h2>
+      <p class="shint" data-i18n="settings.router.routes_hint"></p>
+      <div id="router-chips">${routeChips()}</div>
+      <div class="addrow" data-style="margin-top:14px">
+        <input id="route-key"   class="sin" data-style="flex:1;min-width:120px" data-i18n-attr="placeholder:settings.router.placeholder_key,aria-label:settings.router.placeholder_key"   autocomplete="off" spellcheck="false">
+        <input id="route-model" class="sin" data-style="flex:2;min-width:180px" data-i18n-attr="placeholder:settings.router.placeholder_model,aria-label:settings.router.placeholder_model" autocomplete="off" spellcheck="false">
+        <input id="route-desc"  class="sin" data-style="flex:2;min-width:140px" data-i18n-attr="placeholder:settings.router.placeholder_desc,aria-label:settings.router.placeholder_desc"  autocomplete="off" spellcheck="false">
+        <button class="gbtn" id="route-add" data-i18n="settings.router.add_route"></button>
+      </div>
+      <div class="serr" id="router-routes-err"></div>
+    </div>`;
+
+  applyStatic($('setbody'));
+
+  /* toggle router on/off */
+  $('router-tog').addEventListener('click', async () => {
+    const next = $('router-tog').getAttribute('aria-pressed') !== 'true';
+    try {
+      await sPost('/api/settings/router', { enabled: next });
+      await loadSettings();
+    } catch (e) { note('router-tog-err', e.message); }
+  });
+
+  /* verbose logging toggle — local only, saved with perf */
+  $('router-verbose').addEventListener('click', () =>
+    $('router-verbose').setAttribute('aria-pressed', $('router-verbose').getAttribute('aria-pressed') !== 'true'));
+
+  /* save core model IDs */
+  $('save-router-core').addEventListener('click', async () => {
+    const classifier_model = $('router-classifier').value.trim();
+    const vision_model     = $('router-vision').value.trim();
+    const fallback_model   = $('router-fallback').value.trim();
+    if (!classifier_model) return noteMessage('router-core-err', 'settings.router.error.classifier_required');
+    if (!fallback_model)   return noteMessage('router-core-err', 'settings.router.error.fallback_required');
+    try {
+      await sPost('/api/settings/router', { classifier_model, vision_model, fallback_model });
+      if (await loadSettings(true)) noteMessage('router-core-err', 'settings.validation.saved', {}, true);
+    } catch (e) { if (await loadSettings()) note('router-core-err', e.message); }
+  });
+
+  /* save perf tunables */
+  $('save-router-perf').addEventListener('click', async () => {
+    const cache_ttl_seconds          = Math.round(+$('router-ttl').value);
+    const classifier_timeout_seconds = +$('router-timeout').value;
+    const chunk_size_chars           = Math.round(+$('router-chunk').value);
+    const confidence_threshold       = +$('router-conf').value;
+    const verbose_logging            = $('router-verbose').getAttribute('aria-pressed') === 'true';
+    if (!isFinite(cache_ttl_seconds) || cache_ttl_seconds < 0)
+      return noteMessage('router-perf-err', 'settings.router.error.invalid_ttl');
+    if (!isFinite(classifier_timeout_seconds) || classifier_timeout_seconds < 0.5)
+      return noteMessage('router-perf-err', 'settings.router.error.invalid_timeout');
+    if (!isFinite(chunk_size_chars) || chunk_size_chars < 256)
+      return noteMessage('router-perf-err', 'settings.router.error.invalid_chunk');
+    if (!isFinite(confidence_threshold) || confidence_threshold < 0 || confidence_threshold > 1)
+      return noteMessage('router-perf-err', 'settings.router.error.invalid_confidence');
+    try {
+      await sPost('/api/settings/router', {
+        cache_ttl_seconds, classifier_timeout_seconds, chunk_size_chars, confidence_threshold, verbose_logging,
+      });
+      if (await loadSettings(true)) noteMessage('router-perf-err', 'settings.validation.saved', {}, true);
+    } catch (e) { if (await loadSettings()) note('router-perf-err', e.message); }
+  });
+
+  /* delete a route chip */
+  for (const b of $('setbody').querySelectorAll('[data-routedel]')) b.addEventListener('click', async () => {
+    const idx = +b.dataset.routedel;
+    const updated = (R.models || []).filter((_, i) => i !== idx);
+    try {
+      await sPost('/api/settings/router', { models: updated });
+      await loadSettings();
+    } catch (e) { note('router-routes-err', e.message); }
+  });
+
+  /* add a new route */
+  $('route-add').addEventListener('click', async () => {
+    const route_key = $('route-key').value.trim();
+    const model_id  = $('route-model').value.trim();
+    const description = $('route-desc').value.trim();
+    if (!route_key) return noteMessage('router-routes-err', 'settings.router.error.key_required');
+    if (!model_id)  return noteMessage('router-routes-err', 'settings.router.error.model_required');
+    /* prevent duplicate keys */
+    if ((R.models || []).some(m => m.route_key === route_key))
+      return noteMessage('router-routes-err', 'settings.router.error.duplicate_key');
+    const updated = [...(R.models || []), { route_key, model_id, description }];
+    try {
+      await sPost('/api/settings/router', { models: updated });
+      await loadSettings();
+    } catch (e) { note('router-routes-err', e.message); }
+  });
+}
+
 
 function renderUsers() {
   const RCLS = { superuser: 'superuser', admin: 'admin', user: 'user' };

@@ -8,6 +8,7 @@ mod observation;
 mod pool;
 mod presentation;
 mod proxy;
+mod router;
 mod routes;
 mod settings;
 
@@ -130,6 +131,9 @@ pub struct AppState {
     pub config_revision: AtomicU64,
     /// Unix time this process started (dashboard uptime).
     pub started: u64,
+    /// Semantic router — rebuilt on every settings save; None when disabled.
+    /// Wrapped in RwLock so a settings swap is atomic from the proxy's view.
+    pub semantic_router: RwLock<Option<router::SemanticRouter>>,
 }
 
 impl AppState {
@@ -189,6 +193,20 @@ fn unix_now() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
+}
+
+/// Construct a [`router::SemanticRouter`] from a stored config snapshot, or
+/// return `None` when the router is disabled or has no classifier model.
+pub(crate) fn build_router(
+    stored: &config::StoredConfig,
+    http: &reqwest::Client,
+) -> Option<router::SemanticRouter> {
+    let r = &stored.router;
+    if !r.enabled || r.classifier_model.is_empty() {
+        return None;
+    }
+    let base_url = config::normalize_base_url(&stored.upstream.base_url);
+    Some(router::SemanticRouter::new(r.clone(), base_url, http.clone()))
 }
 
 fn capacity_snapshot(pool: &Pool) -> history::CapacitySnapshot {
@@ -622,14 +640,20 @@ pub async fn run() {
         })
     };
 
+    let http = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        // No overall timeout: generations stream for a long time.
+        .build()
+        .expect("http client");
+
+    // Build the semantic router from the stored config if it is enabled.
+    // A disabled router is a zero-cost None.
+    let initial_router = build_router(&stored, &http);
+
     let state = Arc::new(AppState {
         dispatch: Dispatcher::new(pool.clone()),
         pool,
-        http: reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            // No overall timeout: generations stream for a long time.
-            .build()
-            .expect("http client"),
+        http,
         models_cache: Mutex::new(None),
         no_inject: std::sync::Mutex::new(std::collections::HashSet::new()),
         model_labels: std::sync::Mutex::new(std::collections::HashSet::new()),
@@ -644,6 +668,7 @@ pub async fn run() {
         data_dir,
         setup_required: std::sync::atomic::AtomicBool::new(setup_required),
         cfg: RwLock::new(Arc::new(cfg)),
+        semantic_router: RwLock::new(initial_router),
     });
 
     let dash = || async { page_response(presentation::Page::Dashboard) };
@@ -665,6 +690,7 @@ pub async fn run() {
         .route(routes::API_SETTINGS_USERS, post(settings::users))
         .route(routes::API_SETTINGS_ACCOUNT, post(settings::account))
         .route(routes::API_SETTINGS_LOCALE, post(settings::locale))
+        .route(routes::API_SETTINGS_ROUTER, post(settings::router_settings))
         .route(
             routes::API_SETTINGS_VALIDATE_KEY,
             post(settings::validate_key),
