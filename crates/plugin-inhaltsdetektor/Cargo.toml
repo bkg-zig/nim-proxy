@@ -1,0 +1,18 @@
+[package]
+name = "plugin-inhaltsdetektor"
+version = "0.1.0"
+edition = "2021"
+description = "Regex-basierte Inhaltstyp-Erkennung für LLM-Tool-Outputs: JSON, Diff, HTML, Search, Log, Code, Text"
+
+[dependencies]
+plugin-core = { path = "../plugin-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+regex = { workspace = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

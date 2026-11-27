@@ -1960,162 +1960,367 @@
     "settings.nav.router": {
       "en": "Router",
       "desc": "Settings sub-nav: semantic router section.",
-      "hash": "a1b2c3d4"
+      "hash": "065d8e6c"
     },
     "settings.router.heading": {
       "en": "Semantic Router",
       "desc": "Router section heading.",
-      "hash": "a1b2c3d5"
+      "hash": "1f0f777f"
     },
     "settings.router.hint": {
       "en": "When enabled, the router inspects every /v1/chat/completions request and rewrites the model field to the best-matching configured route. Image requests short-circuit directly to the vision model.",
       "desc": "Router section description.",
-      "hash": "a1b2c3d6"
+      "hash": "10114767"
     },
     "settings.router.enabled_label": {
       "en": "Router active",
       "desc": "Toggle label for enabling the semantic router.",
-      "hash": "a1b2c3d7"
+      "hash": "e0f40c0f"
     },
     "settings.router.models_heading": {
       "en": "Model Assignments",
       "desc": "Router card: classifier / vision / fallback model IDs.",
-      "hash": "a1b2c3d8"
+      "hash": "334caf14"
     },
     "settings.router.models_hint": {
       "en": "The classifier model scores incoming prompts. The vision model receives image requests directly. The fallback model is used when classification times out or fails.",
       "desc": "Router model-assignments card description.",
-      "hash": "a1b2c3d9"
+      "hash": "5bcd04bd"
     },
     "settings.router.classifier_model": {
       "en": "Classifier model",
       "desc": "Input label: model used to classify prompts.",
-      "hash": "a1b2c3da"
+      "hash": "0e721024"
     },
     "settings.router.vision_model": {
       "en": "Vision model",
       "desc": "Input label: model for image requests.",
-      "hash": "a1b2c3db"
+      "hash": "0a15fd38"
     },
     "settings.router.fallback_model": {
       "en": "Fallback model",
       "desc": "Input label: model used on classifier timeout/error.",
-      "hash": "a1b2c3dc"
+      "hash": "ed293bb6"
     },
     "settings.router.perf_heading": {
       "en": "Performance & Tuning",
       "desc": "Router card: cache TTL, timeout, chunk size, confidence.",
-      "hash": "a1b2c3dd"
+      "hash": "6ef64e38"
     },
     "settings.router.cache_ttl": {
       "en": "Cache TTL",
       "desc": "Input label: how long routing decisions are cached.",
-      "hash": "a1b2c3de"
+      "hash": "0a5643ca"
     },
     "settings.router.classifier_timeout": {
       "en": "Classifier timeout",
       "desc": "Input label: max seconds to wait for the classifier.",
-      "hash": "a1b2c3df"
+      "hash": "dba52105"
     },
     "settings.router.chunk_size": {
       "en": "Chunk size",
       "desc": "Input label: prompt characters per parallel classification chunk.",
-      "hash": "a1b2c3e0"
+      "hash": "9e9a177f"
     },
     "settings.router.confidence_threshold": {
       "en": "Confidence threshold",
       "desc": "Input label: minimum classifier confidence to accept a route.",
-      "hash": "a1b2c3e1"
+      "hash": "36462bb0"
     },
     "settings.router.verbose_logging": {
       "en": "Verbose logging",
       "desc": "Toggle label: log chunk details and raw classifier output.",
-      "hash": "a1b2c3e2"
+      "hash": "982bb6c1"
+    },
+    "settings.router.probe_heading": {
+      "en": "Model Probe",
+      "desc": "Router card heading for automatic model probing.",
+      "hash": "7cfe2b6c"
+    },
+    "settings.router.probe_hint": {
+      "en": "Enable automatic probing to discover responsive models. The prober sends a test prompt to all configured models and auto-populates the route table with responsive ones.",
+      "desc": "Description for model probe settings.",
+      "hash": "53b07717"
+    },
+    "settings.router.model_probe_enabled": {
+      "en": "Enable model probe",
+      "desc": "Toggle label for enabling automatic model probing.",
+      "hash": "c910bef3"
+    },
+    "settings.router.model_probe_interval_seconds": {
+      "en": "Probe interval",
+      "desc": "How often to probe models in seconds.",
+      "hash": "7dc05d02"
+    },
+    "settings.router.model_probe_prompt": {
+      "en": "Probe prompt",
+      "desc": "Prompt used to test model responsiveness.",
+      "hash": "266b78ce"
+    },
+    "settings.router.model_probe_timeout_seconds": {
+      "en": "Probe timeout",
+      "desc": "Timeout for probe requests in seconds.",
+      "hash": "ee77a05c"
+    },
+    "settings.router.unit.chars": {
+      "en": "chars",
+      "desc": "Unit label for router prompt chunk size.",
+      "hash": "1ce93dac"
+    },
+    "settings.router.probe.metrics_heading": {
+      "en": "Probe Health",
+      "desc": "Dashboard section heading for live model-probe health.",
+      "hash": "408b5b9b"
+    },
+    "settings.router.probe.cycles": {
+      "en": "Probe cycles",
+      "desc": "Number of completed automatic model-probe cycles.",
+      "hash": "ad565fc5"
+    },
+    "settings.router.probe.discovered": {
+      "en": "Models discovered",
+      "desc": "Number of models returned by the upstream model catalogue in the latest probe cycle.",
+      "hash": "10145ef2"
+    },
+    "settings.router.probe.responsive": {
+      "en": "Models responsive",
+      "desc": "Number of models that answered successfully in the latest probe cycle.",
+      "hash": "500c861d"
+    },
+    "settings.router.probe.failed": {
+      "en": "Models failed",
+      "desc": "Number of models that did not answer successfully in the latest probe cycle.",
+      "hash": "04d01e8a"
+    },
+    "settings.router.probe.last_cycle": {
+      "en": "Last completed",
+      "desc": "Timestamp of the latest completed model-probe cycle.",
+      "hash": "bfcb6bad"
+    },
+    "settings.router.probe.running": {
+      "en": "Probe running",
+      "desc": "Live state indicating whether a model-probe cycle is currently running.",
+      "hash": "28016111"
+    },
+    "settings.router.probe.yes": {
+      "en": "Yes",
+      "desc": "Positive live state for the model probe.",
+      "hash": "85a39ab3"
+    },
+    "settings.router.probe.no": {
+      "en": "No",
+      "desc": "Negative live state for the model probe.",
+      "hash": "1ea442a1"
     },
     "settings.router.routes_heading": {
       "en": "Route Table",
       "desc": "Router card: list of route-key → model-id mappings.",
-      "hash": "a1b2c3e3"
+      "hash": "ac3d5a2c"
     },
     "settings.router.routes_hint": {
       "en": "Each route maps a short key (e.g. \"code\", \"chat\") to a model ID. The classifier picks the key; the proxy rewrites the request model field accordingly.",
       "desc": "Route table card description.",
-      "hash": "a1b2c3e4"
+      "hash": "89573ec1"
     },
     "settings.router.no_routes": {
       "en": "No routes configured — add at least one route.",
       "desc": "Empty state for the route table.",
-      "hash": "a1b2c3e5"
+      "hash": "1503fdd8"
     },
     "settings.router.add_route": {
       "en": "Add route",
       "desc": "Button: add a new route-key → model-id mapping.",
-      "hash": "a1b2c3e6"
+      "hash": "ec756b2e"
     },
     "settings.router.remove_route": {
       "en": "Remove route",
       "desc": "Button title: remove a route chip.",
-      "hash": "a1b2c3e7"
+      "hash": "11a79956"
     },
     "settings.router.placeholder_key": {
       "en": "route-key (e.g. code)",
       "desc": "Input placeholder: short route identifier.",
-      "hash": "a1b2c3e8"
+      "hash": "49d45b79"
     },
     "settings.router.placeholder_model": {
       "en": "model-id (e.g. meta/llama-3.1-70b-instruct)",
       "desc": "Input placeholder: target model ID.",
-      "hash": "a1b2c3e9"
+      "hash": "4349809c"
     },
     "settings.router.placeholder_desc": {
       "en": "description (optional)",
       "desc": "Input placeholder: human-readable route description.",
-      "hash": "a1b2c3ea"
+      "hash": "2854a55b"
     },
     "settings.router.error.classifier_required": {
       "en": "Classifier model is required.",
       "desc": "Validation error: missing classifier model.",
-      "hash": "a1b2c3eb"
+      "hash": "c9c2d82c"
     },
     "settings.router.error.fallback_required": {
       "en": "Fallback model is required.",
       "desc": "Validation error: missing fallback model.",
-      "hash": "a1b2c3ec"
+      "hash": "7d9de60a"
     },
     "settings.router.error.key_required": {
       "en": "Route key is required.",
       "desc": "Validation error: missing route key.",
-      "hash": "a1b2c3ed"
+      "hash": "1f56b0f0"
     },
     "settings.router.error.model_required": {
       "en": "Model ID is required.",
       "desc": "Validation error: missing model ID.",
-      "hash": "a1b2c3ee"
+      "hash": "e0f61566"
     },
     "settings.router.error.duplicate_key": {
       "en": "A route with that key already exists.",
       "desc": "Validation error: duplicate route key.",
-      "hash": "a1b2c3ef"
+      "hash": "e7f79a22"
     },
     "settings.router.error.invalid_ttl": {
       "en": "Cache TTL must be 0 or greater.",
       "desc": "Validation error: invalid TTL value.",
-      "hash": "a1b2c3f0"
+      "hash": "ed44ee78"
     },
     "settings.router.error.invalid_timeout": {
       "en": "Classifier timeout must be at least 0.5 s.",
       "desc": "Validation error: invalid classifier timeout.",
-      "hash": "a1b2c3f1"
+      "hash": "5ae7e7b9"
     },
     "settings.router.error.invalid_chunk": {
       "en": "Chunk size must be at least 256 characters.",
       "desc": "Validation error: invalid chunk size.",
-      "hash": "a1b2c3f2"
+      "hash": "709aabe5"
     },
     "settings.router.error.invalid_confidence": {
       "en": "Confidence threshold must be between 0 and 1.",
       "desc": "Validation error: invalid confidence value.",
-      "hash": "a1b2c3f3"
+      "hash": "24bffd50"
+    },
+    "settings.router.virtual_model_id": {
+      "en": "Virtual model ID",
+      "desc": "Input label: the model name clients use to address the router bundle.",
+      "hash": "f3ce332e"
+    },
+    "settings.router.virtual_model_id_placeholder": {
+      "en": "e.g. bkg-smart (leave empty to route all requests)",
+      "desc": "Placeholder for virtual model ID input.",
+      "hash": "5b57fbd7"
+    },
+    "settings.router.virtual_model_name": {
+      "en": "Display name",
+      "desc": "Input label: human-readable name for the virtual model.",
+      "hash": "2b7f6a84"
+    },
+    "settings.router.virtual_model_name_placeholder": {
+      "en": "e.g. BKG Smart Router",
+      "desc": "Placeholder for virtual model display name input.",
+      "hash": "d3e87f78"
+    },
+    "settings.router.stats_heading": {
+      "en": "Routing Statistics",
+      "desc": "Router stats card heading (also used on the dashboard overview).",
+      "hash": "9bb06a91"
+    },
+    "settings.router.stats_refresh": {
+      "en": "Refresh",
+      "desc": "Button to refresh stats / decisions.",
+      "hash": "0e916101"
+    },
+    "settings.router.stats_loading": {
+      "en": "Loading…",
+      "desc": "Stats loading placeholder.",
+      "hash": "ba3bbbe1"
+    },
+    "settings.router.stats_error": {
+      "en": "Could not load data.",
+      "desc": "Stats fetch error message.",
+      "hash": "8959e560"
+    },
+    "settings.router.stat.total": {
+      "en": "Total routed",
+      "desc": "Stats tile: total requests routed.",
+      "hash": "d7bf0232"
+    },
+    "settings.router.stat.cache_hit": {
+      "en": "Cache hits",
+      "desc": "Stats tile: cache hit count.",
+      "hash": "afce0ac3"
+    },
+    "settings.router.stat.classified": {
+      "en": "Classified",
+      "desc": "Stats tile: LLM-classified count.",
+      "hash": "cf73a41a"
+    },
+    "settings.router.stat.vision": {
+      "en": "Vision",
+      "desc": "Stats tile: vision short-circuit count.",
+      "hash": "c587c260"
+    },
+    "settings.router.stat.fallback": {
+      "en": "Fallbacks",
+      "desc": "Stats tile: fallback count (amber when > 0).",
+      "hash": "7a508cea"
+    },
+    "settings.router.decisions_heading": {
+      "en": "Recent Decisions",
+      "desc": "Router decisions card heading.",
+      "hash": "339d5d63"
+    },
+    "settings.router.decisions_empty": {
+      "en": "No routing decisions yet in this session.",
+      "desc": "Empty state for the decisions table.",
+      "hash": "275fc907"
+    },
+    "settings.router.dec.type": {
+      "en": "How",
+      "desc": "Table column: decision type.",
+      "hash": "7470bd3b"
+    },
+    "settings.router.dec.model": {
+      "en": "Model",
+      "desc": "Table column: chosen model.",
+      "hash": "5e2c614c"
+    },
+    "settings.router.dec.route_key": {
+      "en": "Route key",
+      "desc": "Table column: classifier route key.",
+      "hash": "e4f63056"
+    },
+    "settings.router.dec.confidence": {
+      "en": "Conf.",
+      "desc": "Table column: classifier confidence.",
+      "hash": "03056a65"
+    },
+    "settings.router.dec.latency": {
+      "en": "Latency",
+      "desc": "Table column: routing latency in ms.",
+      "hash": "e0e7d293"
+    },
+    "settings.router.dec.time": {
+      "en": "Time",
+      "desc": "Table column: wall-clock time of decision.",
+      "hash": "33b93476"
+    },
+    "settings.router.discover": {
+      "en": "Discover models",
+      "desc": "Button: fetch available model IDs from upstream.",
+      "hash": "3e127a60"
+    },
+    "settings.router.discover_none": {
+      "en": "No new models found (all already in route table).",
+      "desc": "Discover result: no new models.",
+      "hash": "6b2a3f2a"
+    },
+    "settings.router.discover_found": {
+      "en": "Available upstream models — click to prefill:",
+      "desc": "Discover result heading.",
+      "hash": "cc0716fd"
+    },
+    "settings.router.discover_click": {
+      "en": "click to use",
+      "desc": "Discover chip hint text.",
+      "hash": "2a48bb5b"
     }
   }
 }

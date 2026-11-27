@@ -210,6 +210,97 @@ function renderOverview(c) {
   }), fmt);
   leaderList($('o-topharness'), clients.slice(0, 5).map(cl =>
     ({ name: cl, chip: clientChip(cl), color: clientColor(cl), v: cC.get(cl) || 0 })), fmt);
+
+  renderRouterStats();
+}
+
+/* ===== router stats on overview (async, only when router is active) ===== */
+const DT_LABEL_DB = { vision: '👁 Vision', cache: '⚡ Cache', classified: '🎯 Classified', fallback: '↩ Fallback' };
+const DT_COLOR_DB = { vision: 'var(--blue)', cache: 'var(--green-lt)', classified: 'var(--ink-1)', fallback: 'var(--amber-lt)' };
+
+async function loadRouterDecisions() {
+  const el = $('o-router-decisions-body');
+  if (!el) return;
+  try {
+    const recs = await (await fetch('/api/router/decisions')).json();
+    if (!recs.length) {
+      el.innerHTML = `<div class="empty" data-i18n="settings.router.decisions_empty"></div>`;
+      applyStatic(el);
+      return;
+    }
+    el.innerHTML =
+      `<div class="scroll" data-style="margin-top:8px;max-height:260px;overflow-y:auto"><table>` +
+      `<thead><tr>` +
+      `<th class="l" data-i18n="settings.router.dec.type"></th>` +
+      `<th class="l" data-i18n="settings.router.dec.model"></th>` +
+      `<th class="l" data-i18n="settings.router.dec.route_key"></th>` +
+      `<th data-i18n="settings.router.dec.confidence"></th>` +
+      `<th data-i18n="settings.router.dec.latency"></th>` +
+      `<th data-i18n="settings.router.dec.time"></th>` +
+      `</tr></thead><tbody>` +
+      recs.map(r =>
+        `<tr>` +
+        `<td class="l"><span data-style="color:${DT_COLOR_DB[r.decision_type]||'inherit'}">${DT_LABEL_DB[r.decision_type]||r.decision_type}</span></td>` +
+        `<td class="l">${escapeHtml(r.model_id)}</td>` +
+        `<td class="l">${escapeHtml(r.route_key)||'—'}</td>` +
+        `<td>${r.confidence > 0 ? r.confidence.toFixed(2) : '—'}</td>` +
+        `<td>${r.latency_ms}ms</td>` +
+        `<td>${new Date(r.ts * 1000).toLocaleTimeString()}</td>` +
+        `</tr>`
+      ).join('') +
+      `</tbody></table></div>`;
+    applyStatic(el);
+  } catch { el.innerHTML = `<span class="kmeta" data-i18n="settings.router.stats_error"></span>`; applyStatic(el); }
+}
+
+function renderRouterStats() {
+  const section = $('o-router-stats');
+  if (!section) return;
+  /* Visibility is driven by the fetch: the section reveals itself only on a
+     successful load that carries router_enabled:true. Hidden by default. */
+  loadRouterStatsSection(section);
+  const refreshStats = $('o-router-stats-refresh');
+  const refreshDec = $('o-router-decisions-refresh');
+  /* replace listeners to avoid duplicate binds across re-renders */
+  if (refreshStats) { refreshStats.replaceWith(refreshStats.cloneNode(true)); $('o-router-stats-refresh').addEventListener('click', () => loadRouterStatsSection(section)); }
+  if (refreshDec) { refreshDec.replaceWith(refreshDec.cloneNode(true)); $('o-router-decisions-refresh').addEventListener('click', loadRouterDecisions); }
+}
+
+async function loadRouterStatsSection(section) {
+  try {
+    const s = await (await fetch('/api/router/stats')).json();
+    if (!s.router_enabled) { section.hidden = true; return; }
+    section.hidden = false;
+    const el = $('o-router-stats-body');
+    if (!el) return;
+    const total = s.total || 0;
+    const pct = v => total ? Math.round(v / total * 100) : 0;
+    const probe = s.probe || {};
+    const lastCompleted = Number.isFinite(+probe.last_completed) && +probe.last_completed > 0
+      ? new Date(+probe.last_completed * 1000).toLocaleString()
+      : '—';
+    el.innerHTML =
+      `<div class="gquad" data-style="margin-top:8px">` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.stat.total"></div><div class="tval">${NUM_GROUPED.format(total)}</div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.stat.cache_hit"></div><div class="tval">${NUM_GROUPED.format(s.cache_hit)}<span class="unit" data-style="font:400 12px var(--mono);color:var(--ink-3);margin-left:4px">${pct(s.cache_hit)}%</span></div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.stat.classified"></div><div class="tval">${NUM_GROUPED.format(s.classified)}<span class="unit" data-style="font:400 12px var(--mono);color:var(--ink-3);margin-left:4px">${pct(s.classified)}%</span></div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.stat.vision"></div><div class="tval">${NUM_GROUPED.format(s.vision)}<span class="unit" data-style="font:400 12px var(--mono);color:var(--ink-3);margin-left:4px">${pct(s.vision)}%</span></div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.stat.fallback"></div><div class="tval" data-style="${s.fallback > 0 ? 'color:var(--amber-lt)' : ''}">${NUM_GROUPED.format(s.fallback)}<span class="unit" data-style="font:400 12px var(--mono);color:var(--ink-3);margin-left:4px">${pct(s.fallback)}%</span></div></div>` +
+      `</div>` +
+      `<div class="card" data-style="margin-top:12px">` +
+      `<h3 data-style="margin:0 0 12px"><span data-i18n="settings.router.probe.metrics_heading"></span></h3>` +
+      `<div class="gquad">` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.probe.cycles"></div><div class="tval">${NUM_GROUPED.format(+probe.cycles_total || 0)}</div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.probe.discovered"></div><div class="tval">${NUM_GROUPED.format(+probe.discovered || 0)}</div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.probe.responsive"></div><div class="tval" data-style="${probe.responsive > 0 ? 'color:var(--green-lt)' : ''}">${NUM_GROUPED.format(+probe.responsive || 0)}</div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.probe.failed"></div><div class="tval" data-style="${probe.failed > 0 ? 'color:var(--amber-lt)' : ''}">${NUM_GROUPED.format(+probe.failed || 0)}</div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.probe.running"></div><div class="tval" data-i18n="${probe.running ? 'settings.router.probe.yes' : 'settings.router.probe.no'}"></div></div>` +
+      `<div class="tile"><div class="tlabel" data-i18n="settings.router.probe.last_cycle"></div><div class="tval" data-style="font-size:13px">${escapeHtml(lastCompleted)}</div></div>` +
+      `</div>` +
+      `</div>`;
+    applyStatic(el);
+    loadRouterDecisions();
+  } catch { section.hidden = true; }
 }
 
 /* ===== models (includes the head-to-head scorecard, ex-Compare tab) ===== */

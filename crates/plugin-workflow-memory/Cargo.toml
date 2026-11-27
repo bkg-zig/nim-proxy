@@ -1,0 +1,17 @@
+[package]
+name = "plugin-workflow-memory"
+version = "0.1.0"
+edition = "2021"
+description = "Adaptive Workflow-Memory mit Policy-Hierarchie und CAS-geschützten Profile-Writes"
+
+[dependencies]
+plugin-core = { path = "../plugin-core" }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

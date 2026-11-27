@@ -1,0 +1,17 @@
+[package]
+name = "plugin-signale"
+version = "0.1.0"
+edition = "2021"
+description = "Zeilenbasierte Wichtigkeitserkennung via Aho-Corasick: Fehler, Warnungen, Sicherheit, Markdown"
+
+[dependencies]
+plugin-core = { path = "../plugin-core" }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+aho-corasick = { workspace = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

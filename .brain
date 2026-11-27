@@ -1,0 +1,58 @@
+{
+  "project": "nim-proxy",
+  "updated": "2026-08-24",
+  "status": "Task 17 integrated (PR #129 → release/v0.6.6). Step 9 (final integration PR decision) still open.",
+  "branch": "detached HEAD on release/v0.6.6",
+  "test_counts": {
+    "rust_tests": 338,
+    "failures": 0,
+    "fmt_check": "clean"
+  },
+  "openapi": {
+    "total_operations": 18,
+    "api_operations": 16,
+    "setup_operations": 2,
+    "newest_addition": "POST /api/settings/router (operationId: router_settings)"
+  },
+  "last_completed": [
+    "POST /api/settings/router handler + OpenAPI (router_settings) — 18th operation",
+    "Task 17 Step 8 integrated",
+    "Accepted proof hardening (issue #153): sortable th coverage + short/lowercase prose lint",
+    "Issue #151 remediation: installed-locale registry, OnceLock cached pages, no-script forms"
+  ],
+  "open_tasks": [
+    "Step 9: Final integration PR #72 decision (owner gate)",
+    "Move Routing Statistics + Recent Decisions from Settings-Router to main Dashboard (Overview tab)",
+    "v0.6.7: production locale catalogs (zh-Hans, es, de, fr, ja, ko, pt-BR, ru)",
+    "v0.6.7: investigation issues #51, #63, #80–#84"
+  ],
+  "invariants": [
+    "Fail closed — pre-setup data plane shut; config/auth store fails on corrupt/future version",
+    "Zero upstream rate violations",
+    "Wire format does not move — API bodies, status codes, metric names frozen",
+    "Data never localized — model ids, client names, nimproxy_* series pass through untouched",
+    "Identifiers frozen during label-only work"
+  ],
+  "architecture_notes": {
+    "history_file": "history-v1.jsonl (canonical nimproxy-history/v1)",
+    "legacy_history": "history.jsonl — never parsed, never deleted",
+    "assets": "split embedded operator/public assets, same-origin CSP, no CDN",
+    "router_stats_endpoint": "GET /api/router/stats — NOT in OpenAPI, session-gated",
+    "router_decisions_endpoint": "GET /api/router/decisions — NOT in OpenAPI, session-gated",
+    "settings_router_endpoint": "POST /api/settings/router — IN OpenAPI as router_settings"
+  },
+  "ui_notes": {
+    "router_stats_location": "Currently: Settings → Router tab (hidden). Target: Main Dashboard Overview tab",
+    "dashboard_tabs": ["overview", "models", "clients", "reliability", "capacity", "settings"],
+    "router_stats_shown_when": "Only when router is enabled (cfg.router_enabled)",
+    "catalog_prefix_settings": "settings.router.stats_* / settings.router.stat.*",
+    "catalog_prefix_dashboard": "dashboard.router.* (to be added)"
+  },
+  "gotchas": [
+    "catalog ids for router stats currently use settings.router.* prefix — need dashboard.router.* when moved",
+    "dashboard.js never calls /api/router/stats — needs new fetch alongside /api/dashboard/now poll",
+    "renderOverview c-context does not include router stats — must be fetched separately or added to now-response",
+    "applyStatic() must be called after innerHTML writes in dashboard context too",
+    "Router is optional — stats card must be hidden when router is disabled"
+  ]
+}

@@ -508,12 +508,35 @@ pub async fn handle(
         .map(|pq| pq.as_str().to_owned())
         .unwrap_or_else(|| uri.path().to_owned());
 
-    // ── Semantic router: optionally rewrite the model field before anything
-    // else touches the body.  The router is a zero-cost None when disabled.
-    let body = if let Some(sr) = state.semantic_router.read().unwrap().as_ref() {
-        match sr.route(&body, uri.path()).await {
-            Some((_, rewritten)) => rewritten,
-            None => body,
+    // ── Router-Workflow: GuardHook → Task-Signal-Analyse → Skill-Dispatch → SemanticRouter.
+    //
+    // The RwLockReadGuard is !Send and must not be held across .await.
+    // Clone the Arc-backed RouterWorkflow (O(1)) and drop the guard first.
+    //
+    // Pipeline (src/router_workflow.rs):
+    //   1. GuardHook — verbotene Patterns? → 403
+    //   2. Task-Signal-Analyse (deterministisch, kein LLM)
+    //   3. Skill-Matching → Skill-Hints für Classifier-Prompt
+    //   4. SemanticRouter::route() mit angereichertem Body
+    //   5. Metriken: content_type / task_profile / decisions
+    let maybe_workflow: Option<crate::router_workflow::RouterWorkflow> =
+        state.router_workflow.read().unwrap().clone();
+    let body = if let Some(wf) = maybe_workflow {
+        match wf.route(&body, uri.path()).await {
+            Ok(Some(ergebnis)) => ergebnis.body,
+            Ok(None) => body,
+            Err(e) => {
+                // GuardHook hat geblockt — 403 zurückgeben.
+                tracing::warn!(reason = %e, "router-workflow guard blocked request");
+                let resp = axum::response::Response::builder()
+                    .status(axum::http::StatusCode::FORBIDDEN)
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(format!(
+                        r#"{{"error":{{"type":"guard_blocked","message":"{e}"}}}}"#
+                    )))
+                    .unwrap_or_else(|_| axum::http::StatusCode::FORBIDDEN.into_response());
+                return resp;
+            }
         }
     } else {
         body
@@ -996,7 +1019,10 @@ async fn models(state: Arc<AppState>, cfg: Arc<Config>) -> Response {
     };
     match fetch_models(&state.http, &cfg.base_url, &slot.key).await {
         Ok(resp) if resp.status().is_success() => {
-            let body = resp.bytes().await.unwrap_or_default();
+            let raw = resp.bytes().await.unwrap_or_default();
+            // Inject virtual-model and all route-table models into the catalog
+            // so agent harnesses see every routable target in /v1/models.
+            let body = inject_virtual_models(&state, raw);
             *cache = Some((Instant::now(), body.clone()));
             json_response(StatusCode::OK, body)
         }
@@ -1013,6 +1039,84 @@ async fn models(state: Arc<AppState>, cfg: Arc<Config>) -> Response {
             tracing::warn!(error = %e, "models fetch failed");
             gateway_timeout(&cfg, state.pool().len())
         }
+    }
+}
+
+/// Inject the virtual model and all route-table model IDs into the upstream
+/// `/v1/models` response so agent harnesses can discover every routable target.
+///
+/// Rules:
+/// - If the router is disabled or has no `virtual_model_id`, the body passes through.
+/// - The virtual model is prepended as the first entry (most prominent).
+/// - Every `model_id` from `router.models` that is not already in the list is appended.
+/// - Already-present IDs are never duplicated.
+/// - If JSON parsing fails, the original body passes through unchanged.
+fn inject_virtual_models(state: &AppState, raw: Bytes) -> Bytes {
+    // Read router config under lock — drop immediately.
+    let (virtual_id, virtual_name, route_model_ids) = {
+        let store = state.store.lock().unwrap();
+        let r = &store.router;
+        if !r.enabled || r.virtual_model_id.trim().is_empty() {
+            return raw;
+        }
+        let virt_id = r.virtual_model_id.trim().to_owned();
+        let virt_name = if r.virtual_model_name.trim().is_empty() {
+            virt_id.clone()
+        } else {
+            r.virtual_model_name.trim().to_owned()
+        };
+        let ids: Vec<String> = r.models.iter().map(|m| m.model_id.clone()).collect();
+        (virt_id, virt_name, ids)
+    };
+
+    let Ok(mut catalog) = serde_json::from_slice::<serde_json::Value>(&raw) else {
+        return raw;
+    };
+    let Some(data) = catalog.get_mut("data").and_then(|d| d.as_array_mut()) else {
+        return raw;
+    };
+
+    // Collect IDs already in the upstream list.
+    let mut known: std::collections::HashSet<String> = data
+        .iter()
+        .filter_map(|v| v["id"].as_str().map(str::to_owned))
+        .collect();
+
+    // Append route-table models not yet present.
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    for model_id in &route_model_ids {
+        if known.insert(model_id.clone()) {
+            data.push(serde_json::json!({
+                "id": model_id,
+                "object": "model",
+                "created": now_secs,
+                "owned_by": "nim-proxy-route-table"
+            }));
+        }
+    }
+
+    // Prepend the virtual model if not already present.
+    if known.insert(virtual_id.clone()) {
+        data.insert(
+            0,
+            serde_json::json!({
+                "id": virtual_id,
+                "object": "model",
+                "created": now_secs,
+                "owned_by": "nim-proxy-virtual",
+                "nim_proxy_virtual": true,
+                "nim_proxy_display_name": virtual_name,
+                "nim_proxy_routes": route_model_ids
+            }),
+        );
+    }
+
+    match serde_json::to_vec(&catalog) {
+        Ok(v) => Bytes::from(v),
+        Err(_) => raw,
     }
 }
 

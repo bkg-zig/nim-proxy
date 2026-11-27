@@ -1,3 +1,39 @@
+# Workspace-Root: fasst nim-proxy und alle nativen Crates zusammen.
+# Der bestehende nim-proxy-Packageblock ist als "." Mitglied eingebunden.
+[workspace]
+resolver = "2"
+members = [
+    ".",
+    "crates/plugin-core",
+    "crates/plugin-inhaltsdetektor",
+    "crates/plugin-signale",
+    "crates/plugin-kontextkompressor",
+    "crates/plugin-rollout",
+    "crates/plugin-workflow-router",
+    "crates/plugin-workflow-memory",
+    "crates/plugin-pack-verwaltung",
+    "crates/plugin-guard-hook",
+    "crates/plugin-session-banner",
+    "crates/plugin-quota-monitor",
+    "crates/plugin-bedrock-gateway",
+    "crates/plugin-vertex-gateway",
+    "crates/skill-router",
+]
+
+# Gemeinsame Abhängigkeiten für alle Workspace-Member (workspace.dependencies).
+# Individuelle Crates aktivieren sie mit `dep = { workspace = true }`.
+[workspace.dependencies]
+thiserror = "2"
+anyhow = "1"
+async-trait = "0.1"
+arc-swap = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+regex = "1"
+aho-corasick = "1"
+
 [package]
 name = "nim-proxy"
 version = "0.6.6"
@@ -20,17 +56,18 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 
 [dependencies]
 axum = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+tokio = { workspace = true }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "gzip"] }
 # derive adds zero new crates: the proc-macro stack is already in the tree.
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde = { workspace = true }
+skill-router = { path = "crates/skill-router" }
+serde_json = { workspace = true }
 metrics = "0.24"
 metrics-exporter-prometheus = { version = "0.18", default-features = false }
 bytes = "1"
 futures-util = "0.3"
 tokio-stream = "0.1"
-tracing = "0.1"
+tracing = { workspace = true }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 dotenvy = "0.15"
 # Auth: HMAC-signed session cookies + constant-time secret comparison.

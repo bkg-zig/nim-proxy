@@ -69,8 +69,8 @@ fn spec_is_usable() {
         .map(|item| item.as_object().expect("path item").len())
         .sum();
     assert_eq!(
-        operation_count, 17,
-        "15 /api/* operations + the 2 setup operations"
+        operation_count, 18,
+        "16 /api/* operations + the 2 setup operations"
     );
     assert_eq!(
         paths["/api/locale-bootstrap"]["get"]["security"]
@@ -402,6 +402,7 @@ fn locale_config_response_openapi_fields_are_typed_and_ascii_positioned() {
             "nim_keys",
             "pool",
             "role",
+            "router",
             "username"
         ]),
         "locale-openapi: ConfigResponse required fields stay ASCII-positioned"

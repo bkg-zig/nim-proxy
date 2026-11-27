@@ -15,9 +15,9 @@ ENV RUSTFLAGS="-C target-feature=+crt-static"
 # which must stay dylibs. Empty TARGETARCH (plain `docker build`) defaults amd64.
 ARG TARGETARCH
 RUN case "${TARGETARCH:-amd64}" in \
-      amd64) t=x86_64-unknown-linux-musl ;; \
-      arm64) t=aarch64-unknown-linux-musl ;; \
-      *) echo "unsupported TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
+    amd64) t=x86_64-unknown-linux-musl ;; \
+    arm64) t=aarch64-unknown-linux-musl ;; \
+    *) echo "unsupported TARGETARCH=$TARGETARCH" >&2; exit 1 ;; \
     esac; \
     rustup target add "$t"; \
     echo "$t" > /tmp/target
@@ -30,25 +30,25 @@ RUN mkdir src && echo "fn main() {}" > src/main.rs \
 
 COPY src ./src
 RUN touch src/main.rs && cargo build --release --target "$(cat /tmp/target)" \
-    && cp "target/$(cat /tmp/target)/release/nim-proxy" /app/nim-proxy && mkdir /app/data
+    && cp "target/$(cat /tmp/target)/release/bkg-nim-proxy" /app/nim-proxy && mkdir /app/data
 
 FROM scratch
 # OCI image metadata so the image is self-describing. VERSION comes from the
 # release workflow (the git tag); "dev" for local builds.
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="nim-proxy" \
-      org.opencontainers.image.description="Rate-limit-aware OpenAI-compatible proxy for NVIDIA NIM with multi-key load balancing" \
-      org.opencontainers.image.source="https://github.com/miztertea/nim-proxy" \
-      org.opencontainers.image.url="https://github.com/miztertea/nim-proxy" \
-      org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.version="${VERSION}"
-COPY --from=build /app/nim-proxy /nim-proxy
+LABEL org.opencontainers.image.title="bkg-nim-proxy" \
+    org.opencontainers.image.description="Rate-limit-aware OpenAI-compatible proxy for NVIDIA NIM with multi-key load balancing" \
+    org.opencontainers.image.source="https://github.com/miztertea/nim-proxy" \
+    org.opencontainers.image.url="https://github.com/miztertea/nim-proxy" \
+    org.opencontainers.image.licenses="MIT" \
+    org.opencontainers.image.version="${VERSION}"
+COPY --from=build /app/bkg-nim-proxy /bkg-nim-proxy
 # Empty dir owned by the runtime user: a named volume mounted at /data
 # inherits this ownership on first use, so history can persist.
 COPY --from=build --chown=10001:10001 /app/data /data
 ENV DATA_DIR=/data
 USER 10001:10001
-EXPOSE 8000
+EXPOSE 7070
 # The binary doubles as its own health probe (no shell/curl in scratch).
-HEALTHCHECK --interval=30s --timeout=3s --start-period=2s CMD ["/nim-proxy", "--health"]
-ENTRYPOINT ["/nim-proxy"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=2s CMD ["/bkg-nim-proxy", "--health"]
+ENTRYPOINT ["/bkg-nim-proxy"]

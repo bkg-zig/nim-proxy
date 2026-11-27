@@ -1,0 +1,46 @@
+[package]
+name = "skill-router"
+version = "0.1.0"
+edition = "2021"
+description = "Eigenständiger Skill-Router — kombiniert skilldb-FTS, headroom-ContentDetection, WSR-TaskSignalAnalyse, CCR-Cache und Prompt-Enhancement zu einer kohärenten Rust-Pipeline."
+license = "MIT"
+
+# Kein build.rs, kein unsafe — pure safe Rust.
+
+[dependencies]
+# Serialisierung
+serde       = { workspace = true }
+serde_json  = { workspace = true }
+
+# Logging + Metriken
+tracing     = { workspace = true }
+metrics     = "0.24"
+
+# Bytes
+bytes       = "1"
+
+# Async (für den HTTP-Prompt-Enhancer)
+tokio       = { workspace = true }
+reqwest     = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+async-trait = { workspace = true }
+
+# SQLite + FTS5 (skilldb-Index)
+# bundled = kein System-libsqlite3 nötig; fts5 = Virtual-Table für Volltextsuche
+rusqlite    = { version = "0.32", features = ["bundled"] }
+
+# Hashing
+# sha2 ist schon im Workspace-Root — kein Doppel-Pull; blake3 für CCR (headroom-Parity)
+sha2        = "0.10"
+hex         = "0.4"
+
+# Aho-Corasick für KeywordDetector (headroom keyword_detector.rs)
+aho-corasick = { workspace = true }
+
+# Regex für TaskSignalAnalyse (WSR task_signal_analyzer.py)
+regex       = { workspace = true }
+
+# Concurrent HashMap für CCR InMemoryStore
+dashmap     = "6"
+
+[dev-dependencies]
+tokio       = { version = "1", features = ["full"] }

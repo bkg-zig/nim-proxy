@@ -6,6 +6,10 @@ description: Append-only record of ingests, decisions, and maintenance passes.
 
 # Log
 
+## [2026-09-27] verification — skill-router production readiness
+
+skill-router crate is production ready: `cargo check --package skill-router` exit 0, `cargo test -p skill-router --lib` 64/64 passed, `cargo fmt --package skill-router -- --check` passes, clippy -D warnings clean. No unsafe, no unwrap in production path. All eight modules CCR, Keyword, ContentDetector, TaskSignal, Guard, SkillIndex, PromptEnhancer, Pipeline are verified and documented in docs/plans/skill-router-plan.md. Workspace `cargo check --workspace --all-targets` passes. Web UI remains v0.6.6 presentation layer with split embedded assets, compile-time catalog, and CSP. No CLI binary added in this pass; CLI integration remains TODO per TASKS.md M5/M7.
+
 ## [2026-08-24] maintenance — reconcile governing documentation
 
 Contributor guidance now describes the split embedded presentation layer and

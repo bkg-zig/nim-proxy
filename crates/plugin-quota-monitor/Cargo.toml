@@ -1,0 +1,18 @@
+[package]
+name = "plugin-quota-monitor"
+version = "0.1.0"
+edition = "2021"
+description = "LLM-Kontingent-Überwachung: TTL-Cache, Prometheus-Metriken, non-blocking"
+
+[dependencies]
+plugin-core = { path = "../plugin-core" }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+reqwest = { version = "0.12", default-features = false }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

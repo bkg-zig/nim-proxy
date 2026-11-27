@@ -657,6 +657,67 @@
         }
       }
     },
+    "/api/settings/router": {
+      "post": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "`POST /api/settings/router` — admin-only patch for the semantic router.",
+        "operationId": "router_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouterReq"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Router config saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admin required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/settings/server": {
       "post": {
         "tags": [
@@ -1242,6 +1303,7 @@
           "nim_keys",
           "pool",
           "role",
+          "router",
           "username"
         ],
         "properties": {
@@ -1271,6 +1333,10 @@
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "router": {
+            "$ref": "#/components/schemas/RouterSettings",
+            "description": "Semantic router config — always present so the operator can enable it."
           },
           "server": {
             "$ref": "#/components/schemas/ServerSettings",
@@ -1865,6 +1931,25 @@
           "keyed"
         ]
       },
+      "ModelEntry": {
+        "type": "object",
+        "description": "A single semantic route: classifier key → model ID.",
+        "required": [
+          "route_key",
+          "model_id"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "route_key": {
+            "type": "string"
+          }
+        }
+      },
       "NimKeyRow": {
         "type": "object",
         "description": "A stored NIM key plus its live lane state. `lane`, `in_window` and\n`cooldown_ms` are null for a disabled key (it holds no lane).",
@@ -2050,6 +2135,205 @@
             "items": {
               "$ref": "#/components/schemas/MetricValue"
             }
+          }
+        }
+      },
+      "RouterReq": {
+        "type": "object",
+        "description": "Patch payload for `POST /api/settings/router`.\nEvery field is optional — only supplied fields are applied.",
+        "properties": {
+          "cache_ttl_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "chunk_size_chars": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "classifier_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "classifier_timeout_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "confidence_threshold": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "fallback_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model_probe_enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "model_probe_interval_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "model_probe_prompt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "model_probe_timeout_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "models": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ModelEntry"
+            },
+            "description": "When present, replaces the entire route table."
+          },
+          "verbose_logging": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "virtual_model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "virtual_model_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vision_model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "RouterSettings": {
+        "type": "object",
+        "description": "Router configuration as served to the Settings page.",
+        "required": [
+          "enabled",
+          "virtual_model_id",
+          "virtual_model_name",
+          "classifier_model",
+          "vision_model",
+          "fallback_model",
+          "cache_ttl_seconds",
+          "classifier_timeout_seconds",
+          "chunk_size_chars",
+          "confidence_threshold",
+          "verbose_logging",
+          "models",
+          "model_probe_enabled",
+          "model_probe_interval_seconds",
+          "model_probe_prompt",
+          "model_probe_timeout_seconds"
+        ],
+        "properties": {
+          "cache_ttl_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "chunk_size_chars": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "classifier_model": {
+            "type": "string"
+          },
+          "classifier_timeout_seconds": {
+            "type": "number",
+            "format": "double"
+          },
+          "confidence_threshold": {
+            "type": "number",
+            "format": "double"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "fallback_model": {
+            "type": "string"
+          },
+          "model_probe_enabled": {
+            "type": "boolean"
+          },
+          "model_probe_interval_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "model_probe_prompt": {
+            "type": "string"
+          },
+          "model_probe_timeout_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelEntry"
+            }
+          },
+          "verbose_logging": {
+            "type": "boolean"
+          },
+          "virtual_model_id": {
+            "type": "string"
+          },
+          "virtual_model_name": {
+            "type": "string"
+          },
+          "vision_model": {
+            "type": "string"
           }
         }
       },

@@ -1,0 +1,24 @@
+[package]
+name = "plugin-core"
+version = "0.1.0"
+edition = "2021"
+description = "Plugin-Trait-Hierarchie und Registry für das nim-proxy Hot-Plug-Plugin-System"
+license = "MIT"
+
+[dependencies]
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+arc-swap = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+# reqwest wird als Arc<Client> im PluginKontext weitergereicht —
+# kein Default-Features um die Crate klein zu halten.
+reqwest = { version = "0.12", default-features = false }
+# SHA-256-Digest für den deterministischen Registry-Fingerabdruck.
+# headroom-Referenz: vendor/headroom/crates/headroom-core/src/rollout.rs
+sha2 = "0.10"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

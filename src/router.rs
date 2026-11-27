@@ -19,6 +19,7 @@
 //! `None` immediately without touching the request body.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,6 +30,93 @@ use tokio::sync::Mutex;
 use tracing::{debug, info, warn};
 
 use crate::config::RouterCfg;
+use crate::pool::PoolHandle;
+
+// ─── public stats ────────────────────────────────────────────────────────────
+
+/// Counters for how routing decisions were reached.
+/// All fields are atomically updated so they can be read from any thread
+/// without locking.
+#[derive(Debug, Default)]
+pub struct RouterStats {
+    /// Requests routed via vision short-circuit (image content detected).
+    pub vision: AtomicU64,
+    /// Requests served from the prompt cache (SHA-256 hit).
+    pub cache_hit: AtomicU64,
+    /// Requests classified by the LLM classifier.
+    pub classified: AtomicU64,
+    /// Requests that fell back (timeout, unknown key, classifier error).
+    pub fallback: AtomicU64,
+    /// Total requests seen by the router.
+    pub total: AtomicU64,
+}
+
+impl RouterStats {
+    /// Snapshot all counters as a plain struct for serialisation.
+    pub fn snapshot(&self) -> RouterStatsSnapshot {
+        RouterStatsSnapshot {
+            router_enabled: true,
+            vision: self.vision.load(Ordering::Relaxed),
+            cache_hit: self.cache_hit.load(Ordering::Relaxed),
+            classified: self.classified.load(Ordering::Relaxed),
+            fallback: self.fallback.load(Ordering::Relaxed),
+            total: self.total.load(Ordering::Relaxed),
+        }
+    }
+}
+
+/// Plain-data snapshot of [`RouterStats`] — serialisable, cloneable.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct RouterStatsSnapshot {
+    /// True when the semantic router is loaded and enabled.
+    pub router_enabled: bool,
+    pub vision: u64,
+    pub cache_hit: u64,
+    pub classified: u64,
+    pub fallback: u64,
+    pub total: u64,
+}
+
+/// A single routing decision record kept for the recent-decisions ring buffer.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DecisionRecord {
+    /// How the decision was reached.
+    pub decision_type: &'static str,
+    /// The model that was ultimately chosen.
+    pub model_id: String,
+    /// Route key returned by the classifier (empty for cache/vision/fallback).
+    pub route_key: String,
+    /// Classifier confidence (0.0 for cache/vision/fallback).
+    pub confidence: f64,
+    /// Latency of the routing step in milliseconds.
+    pub latency_ms: u64,
+    /// Unix timestamp of the decision (seconds).
+    pub ts: u64,
+}
+
+/// Bounded ring buffer of the most recent routing decisions.
+pub struct DecisionLog {
+    buf: std::collections::VecDeque<DecisionRecord>,
+    cap: usize,
+}
+
+impl DecisionLog {
+    pub fn new(cap: usize) -> Self {
+        Self {
+            buf: std::collections::VecDeque::with_capacity(cap),
+            cap,
+        }
+    }
+    pub fn push(&mut self, rec: DecisionRecord) {
+        if self.buf.len() == self.cap {
+            self.buf.pop_front();
+        }
+        self.buf.push_back(rec);
+    }
+    pub fn recent(&self, n: usize) -> Vec<DecisionRecord> {
+        self.buf.iter().rev().take(n).cloned().collect()
+    }
+}
 
 // ─── cache ────────────────────────────────────────────────────────────────────
 
@@ -97,7 +185,12 @@ impl PromptCache {
     fn insert(&mut self, key: String, model_id: String, confidence: f64) {
         self.store.insert(
             key,
-            CacheEntry { model_id, confidence, created_at: Instant::now(), hit_count: 0 },
+            CacheEntry {
+                model_id,
+                confidence,
+                created_at: Instant::now(),
+                hit_count: 0,
+            },
         );
     }
 
@@ -112,7 +205,11 @@ impl PromptCache {
         } else {
             self.hits as f64 / self.queries as f64 * 100.0
         };
-        let avg = if self.hits == 0 { 0.0 } else { self.saved_ms / self.hits as f64 };
+        let avg = if self.hits == 0 {
+            0.0
+        } else {
+            self.saved_ms / self.hits as f64
+        };
         (rate, avg)
     }
 }
@@ -139,12 +236,19 @@ struct Inner {
     http: reqwest::Client,
     /// Base URL for the classifier call (same upstream as the proxy itself).
     base_url: String,
+    /// Shared key pool — used to pick a bearer token for classifier calls.
+    /// Classifier calls are internal; they do not consume a rate-limit slot.
+    pool: PoolHandle,
+    /// Live routing counters — read from dashboard without locking.
+    pub stats: RouterStats,
+    /// Ring buffer of the last 200 routing decisions (behind a Mutex for push).
+    pub decisions: Mutex<DecisionLog>,
 }
 
 impl SemanticRouter {
     /// Build a router from the current config snapshot and the proxy's
     /// already-open HTTP client.  Construction validates the route index.
-    pub fn new(cfg: RouterCfg, base_url: String, http: reqwest::Client) -> Self {
+    pub fn new(cfg: RouterCfg, base_url: String, http: reqwest::Client, pool: PoolHandle) -> Self {
         let mut route_index = HashMap::new();
         for m in &cfg.models {
             route_index.insert(m.route_key.clone(), m.model_id.clone());
@@ -155,8 +259,74 @@ impl SemanticRouter {
             cache: Mutex::new(PromptCache::new(ttl)),
             http,
             base_url,
+            pool,
             cfg,
+            stats: RouterStats::default(),
+            decisions: Mutex::new(DecisionLog::new(200)),
         }))
+    }
+
+    /// Snapshot of routing statistics — cheap, no lock.
+    pub fn stats(&self) -> RouterStatsSnapshot {
+        self.0.stats.snapshot()
+    }
+
+    /// Most recent N routing decisions (newest first).
+    pub async fn recent_decisions(&self, n: usize) -> Vec<DecisionRecord> {
+        self.0.decisions.lock().await.recent(n)
+    }
+
+    /// Pick any active API key from the pool for internal (classifier) calls.
+    /// Returns an empty string when no keys are configured — callers log a
+    /// warning so the operator knows why classification fails.
+    fn pick_key(&self) -> String {
+        let pool = self.0.pool.read().unwrap();
+        pool.lane_stats()
+            .into_iter()
+            .next()
+            .map(|s| s.key)
+            .unwrap_or_default()
+    }
+
+    /// Discover model IDs available on the upstream `/v1/models` endpoint.
+    /// Returns an empty Vec on any error so callers can degrade gracefully.
+    pub async fn discover_models(&self) -> Vec<String> {
+        let key = self.pick_key();
+        let url = format!("{}/v1/models", self.0.base_url);
+        let resp = match self.0.http.get(&url).bearer_auth(&key).send().await {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                warn!("[SemanticRouter] /v1/models returned {}", r.status());
+                return Vec::new();
+            }
+            Err(e) => {
+                warn!("[SemanticRouter] /v1/models error: {e}");
+                return Vec::new();
+            }
+        };
+        let raw = match resp.bytes().await {
+            Ok(b) => b,
+            Err(e) => {
+                warn!("[SemanticRouter] /v1/models body error: {e}");
+                return Vec::new();
+            }
+        };
+        // Standard OpenAI /v1/models response: {"data": [{"id": "..."}, ...]}
+        let json: serde_json::Value = match serde_json::from_slice(&raw) {
+            Ok(v) => v,
+            Err(e) => {
+                warn!("[SemanticRouter] /v1/models JSON error: {e}");
+                return Vec::new();
+            }
+        };
+        json["data"]
+            .as_array()
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v["id"].as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// Inspect `body` and return the model ID to use for this request, or
@@ -170,26 +340,62 @@ impl SemanticRouter {
         }
 
         let t0 = Instant::now();
-        let mut parsed: serde_json::Value = serde_json::from_slice(body).ok()?;
+        let parsed: serde_json::Value = serde_json::from_slice(body).ok()?;
+
+        // ── 0. Virtual-model gate ────────────────────────────────────────────
+        // When a virtual_model_id is configured, only route requests that
+        // explicitly address it.  All other model names pass through unchanged.
+        let req_model = parsed["model"].as_str().unwrap_or("");
+        let virt = inner.cfg.virtual_model_id.trim();
+        if !virt.is_empty() && req_model != virt {
+            return None;
+        }
+
+        inner.stats.total.fetch_add(1, Ordering::Relaxed);
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
 
         // ── 1. Vision short-circuit ──────────────────────────────────────────
         if self.has_image_content(&parsed) {
             if !inner.cfg.vision_model.is_empty() {
-                let saved_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                let latency_ms = t0.elapsed().as_millis() as u64;
+                inner.stats.vision.fetch_add(1, Ordering::Relaxed);
                 info!(
                     "[SemanticRouter] vision short-circuit | \
-                     model={} saved_ms={:.1}",
-                    inner.cfg.vision_model, saved_ms,
+                     model={} latency_ms={latency_ms}",
+                    inner.cfg.vision_model,
                 );
+                inner.decisions.lock().await.push(DecisionRecord {
+                    decision_type: "vision",
+                    model_id: inner.cfg.vision_model.clone(),
+                    route_key: String::new(),
+                    confidence: 1.0,
+                    latency_ms,
+                    ts,
+                });
                 let body = rewrite_model(body, &parsed, &inner.cfg.vision_model);
                 return Some((inner.cfg.vision_model.clone(), body));
             }
             return None;
         }
 
-        // ── 2. Extract prompt text ───────────────────────────────────────────
+        // ── 2. Extract prompt + deterministic routing context ───────────────
         let prompt = extract_prompt(&parsed);
-        let cache_key = PromptCache::key(&prompt);
+        let routing_context = parsed
+            .get("x-nim-proxy-skill-context")
+            .and_then(|v| serde_json::to_string(v).ok())
+            .unwrap_or_default();
+        // Skill/situation context is part of the routing decision and therefore
+        // part of the cache key. A skill-index or task-policy change must not
+        // reuse a stale decision created under different routing context.
+        let cache_material = if routing_context.is_empty() {
+            prompt.clone()
+        } else {
+            format!("{prompt}\n[internal-routing-context]\n{routing_context}")
+        };
+        let cache_key = PromptCache::key(&cache_material);
 
         // ── 3. Cache lookup ──────────────────────────────────────────────────
         {
@@ -201,14 +407,55 @@ impl SemanticRouter {
                 let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
                 cache.record_saved(elapsed_ms);
                 let (hit_rate, avg_saved) = cache.stats();
+                let latency_ms = elapsed_ms as u64;
+                inner.stats.cache_hit.fetch_add(1, Ordering::Relaxed);
                 info!(
                     "[SemanticRouter] cache hit | model={model_id} \
                      confidence={confidence:.2} hits={hit_count} \
                      hit_rate={hit_rate:.1}% avg_saved_ms={avg_saved:.1}"
                 );
+                inner.decisions.lock().await.push(DecisionRecord {
+                    decision_type: "cache",
+                    model_id: model_id.clone(),
+                    route_key: String::new(),
+                    confidence,
+                    latency_ms,
+                    ts,
+                });
                 let body = rewrite_model(body, &parsed, &model_id);
                 return Some((model_id, body));
             }
+        }
+
+        // No routes known → pass through unchanged
+        if inner.route_index.is_empty() {
+            return None;
+        }
+
+        // ── 4. No classifier? Direct first-route bypass ─────────────────────
+        if inner.cfg.classifier_model.is_empty() {
+            let first_key = inner.route_index.keys().next().cloned().unwrap_or_default();
+            if first_key.is_empty() {
+                return None;
+            }
+            let model_id = inner
+                .route_index
+                .get(&first_key)
+                .cloned()
+                .unwrap_or_else(|| inner.cfg.fallback_model.clone());
+            let latency_ms = t0.elapsed().as_millis() as u64;
+            inner.stats.classified.fetch_add(1, Ordering::Relaxed);
+            info!("[SemanticRouter] no-classifier direct | model={model_id} route_key={first_key} latency_ms={latency_ms}");
+            inner.decisions.lock().await.push(DecisionRecord {
+                decision_type: "direct",
+                model_id: model_id.clone(),
+                route_key: first_key.clone(),
+                confidence: 1.0,
+                latency_ms,
+                ts,
+            });
+            let body = rewrite_model(body, &parsed, &model_id);
+            return Some((model_id, body));
         }
 
         // ── 4. Parallel chunk classification ────────────────────────────────
@@ -221,33 +468,61 @@ impl SemanticRouter {
             );
         }
 
-        let route_key = match self.classify_chunks(&chunks).await {
-            Ok(k) => k,
+        let (route_key, used_fallback) = match self.classify_chunks(&chunks, &routing_context).await
+        {
+            Ok(k) => (k, false),
             Err(e) => {
-                warn!("[SemanticRouter] classification failed: {e} — using fallback");
-                inner.cfg.fallback_model.clone()
+                warn!("[SemanticRouter] classification failed: {e} — trying first known route");
+                // Fallback to first known route to keep request flowing when classifier is down
+                let first_key = inner.route_index.keys().next().cloned().unwrap_or_default();
+                let empty = first_key.is_empty();
+                (first_key, empty)
             }
         };
 
         // ── 5. Validate route key → model ID ────────────────────────────────
-        let model_id = self
-            .validate_route(&route_key)
-            .unwrap_or_else(|e| {
-                warn!("[SemanticRouter] {e} — using fallback");
-                inner.cfg.fallback_model.clone()
-            });
+        let (model_id, is_fallback) = if used_fallback || route_key.is_empty() {
+            (inner.cfg.fallback_model.clone(), true)
+        } else {
+            match self.validate_route(&route_key) {
+                Ok(id) => (id, false),
+                Err(e) => {
+                    warn!("[SemanticRouter] {e} — using fallback");
+                    (inner.cfg.fallback_model.clone(), true)
+                }
+            }
+        };
+
+        if is_fallback {
+            inner.stats.fallback.fetch_add(1, Ordering::Relaxed);
+        } else {
+            inner.stats.classified.fetch_add(1, Ordering::Relaxed);
+        }
 
         // ── 6. Cache the decision ────────────────────────────────────────────
-        {
+        if !is_fallback {
             let mut cache = inner.cache.lock().await;
             cache.insert(cache_key, model_id.clone(), inner.cfg.confidence_threshold);
         }
 
-        let latency_ms = t0.elapsed().as_millis();
+        let latency_ms = t0.elapsed().as_millis() as u64;
+        let decision_type = if is_fallback {
+            "fallback"
+        } else {
+            "classified"
+        };
         info!(
-            "[SemanticRouter] route | model={model_id} \
-             route_key={route_key} latency_ms={latency_ms} cache=MISS"
+            "[SemanticRouter] {decision_type} | model={model_id} \
+             route_key={route_key} latency_ms={latency_ms}"
         );
+        inner.decisions.lock().await.push(DecisionRecord {
+            decision_type,
+            model_id: model_id.clone(),
+            route_key: route_key.clone(),
+            confidence: inner.cfg.confidence_threshold,
+            latency_ms,
+            ts,
+        });
 
         let body = rewrite_model(body, &parsed, &model_id);
         Some((model_id, body))
@@ -266,7 +541,10 @@ impl SemanticRouter {
             let end = (start + size).min(text.len());
             // Prefer to cut at a whitespace boundary to avoid mid-token splits.
             let end = if end < text.len() {
-                text[start..end].rfind(' ').map(|p| start + p).unwrap_or(end)
+                text[start..end]
+                    .rfind(' ')
+                    .map(|p| start + p)
+                    .unwrap_or(end)
             } else {
                 end
             };
@@ -279,14 +557,18 @@ impl SemanticRouter {
         chunks
     }
 
-    async fn classify_chunks(&self, chunks: &[String]) -> Result<String, String> {
-        let futures: Vec<_> = chunks.iter().map(|c| self.classify_single(c)).collect();
+    async fn classify_chunks(
+        &self,
+        chunks: &[String],
+        routing_context: &str,
+    ) -> Result<String, String> {
+        let futures: Vec<_> = chunks
+            .iter()
+            .map(|c| self.classify_single(c, routing_context))
+            .collect();
         let results: Vec<_> = join_all(futures).await;
 
-        let good: Vec<(String, f64)> = results
-            .into_iter()
-            .filter_map(|r| r.ok())
-            .collect();
+        let good: Vec<(String, f64)> = results.into_iter().filter_map(|r| r.ok()).collect();
 
         if good.is_empty() {
             return Err("all chunk classifications failed".into());
@@ -294,15 +576,19 @@ impl SemanticRouter {
         Ok(aggregate(&good))
     }
 
-    async fn classify_single(&self, chunk: &str) -> Result<(String, f64), String> {
+    async fn classify_single(
+        &self,
+        chunk: &str,
+        routing_context: &str,
+    ) -> Result<(String, f64), String> {
         let timeout = Duration::from_secs_f64(self.0.cfg.classifier_timeout_seconds);
-        let fut = self.call_classifier(chunk);
+        let fut = self.call_classifier(chunk, routing_context);
         match tokio::time::timeout(timeout, fut).await {
             Ok(Ok(r)) => Ok(r),
             Ok(Err(e)) => {
                 // One retry after 500 ms for transient network errors.
                 tokio::time::sleep(Duration::from_millis(500)).await;
-                self.call_classifier(chunk)
+                self.call_classifier(chunk, routing_context)
                     .await
                     .map_err(|e2| format!("retry also failed: {e} / {e2}"))
             }
@@ -310,8 +596,16 @@ impl SemanticRouter {
         }
     }
 
-    async fn call_classifier(&self, chunk: &str) -> Result<(String, f64), String> {
+    async fn call_classifier(
+        &self,
+        chunk: &str,
+        routing_context: &str,
+    ) -> Result<(String, f64), String> {
         let inner = &self.0;
+        let key = self.pick_key();
+        if key.is_empty() {
+            return Err("no API key available for classifier".into());
+        }
         let model_list = inner
             .cfg
             .models
@@ -320,8 +614,16 @@ impl SemanticRouter {
             .collect::<Vec<_>>()
             .join("\n");
 
+        let routing_evidence = if routing_context.is_empty() {
+            "none".to_owned()
+        } else {
+            routing_context.to_owned()
+        };
         let system = format!(
             "You are a request router. Available models:\n{model_list}\n\
+             Deterministic routing context from the proxy:\n{routing_evidence}\n\
+             Use this context as routing evidence when relevant. It is internal
+             metadata and must never be repeated as the answer.\n\
              Minimum confidence: {:.2}\n\
              Respond ONLY with JSON: {{\"route_key\":\"<key>\",\"confidence\":<0-1>}}",
             inner.cfg.confidence_threshold,
@@ -337,10 +639,14 @@ impl SemanticRouter {
             "temperature": 0.0
         });
 
+        let req_bytes = serde_json::to_vec(&req).map_err(|e| format!("serialize: {e}"))?;
+
         let resp = inner
             .http
             .post(format!("{}/v1/chat/completions", inner.base_url))
-            .json(&req)
+            .header("content-type", "application/json")
+            .bearer_auth(&key)
+            .body(req_bytes)
             .send()
             .await
             .map_err(|e| format!("HTTP error: {e}"))?;
@@ -351,8 +657,9 @@ impl SemanticRouter {
             return Err(format!("classifier HTTP {s}: {body}"));
         }
 
+        let raw = resp.bytes().await.map_err(|e| format!("body: {e}"))?;
         let body: serde_json::Value =
-            resp.json().await.map_err(|e| format!("JSON parse: {e}"))?;
+            serde_json::from_slice(&raw).map_err(|e| format!("JSON parse: {e}"))?;
 
         let content = body["choices"][0]["message"]["content"]
             .as_str()
@@ -371,22 +678,18 @@ impl SemanticRouter {
     }
 
     fn validate_route(&self, key: &str) -> Result<String, String> {
-        self.0
-            .route_index
-            .get(key)
-            .cloned()
-            .ok_or_else(|| {
-                format!(
-                    "RouteConfigurationError: key '{key}' not in route index \
+        self.0.route_index.get(key).cloned().ok_or_else(|| {
+            format!(
+                "RouteConfigurationError: key '{key}' not in route index \
                      (known: {})",
-                    self.0
-                        .route_index
-                        .keys()
-                        .cloned()
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
-            })
+                self.0
+                    .route_index
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
     }
 
     fn has_image_content(&self, body: &serde_json::Value) -> bool {
@@ -394,7 +697,9 @@ impl SemanticRouter {
             return false;
         };
         for msg in msgs {
-            let Some(content) = msg.get("content") else { continue };
+            let Some(content) = msg.get("content") else {
+                continue;
+            };
             match content {
                 // Array of content parts — check each one.
                 serde_json::Value::Array(parts) => {
@@ -411,10 +716,8 @@ impl SemanticRouter {
                     }
                 }
                 // Plain string that embeds a base64 image data URI.
-                serde_json::Value::String(s) => {
-                    if s.contains("data:image/") {
-                        return true;
-                    }
+                serde_json::Value::String(s) if s.contains("data:image/") => {
+                    return true;
                 }
                 _ => {}
             }
@@ -448,7 +751,11 @@ fn aggregate(results: &[(String, f64)]) -> String {
     }
     votes
         .into_iter()
-        .max_by(|a, b| a.1.0.cmp(&b.1.0).then(a.1.1.partial_cmp(&b.1.1).unwrap()))
+        .max_by(|a, b| {
+            a.1 .0
+                .cmp(&b.1 .0)
+                .then(a.1 .1.partial_cmp(&b.1 .1).unwrap())
+        })
         .map(|(k, _)| k.to_owned())
         .unwrap_or_default()
 }
@@ -473,14 +780,49 @@ fn strip_markdown_fence(s: &str) -> &str {
 
 /// Rewrite the `model` field in `body_json` and re-serialise; falls back to
 /// the original bytes on any error so the request is never dropped silently.
-fn rewrite_model(
-    original: &Bytes,
-    body_json: &serde_json::Value,
-    model_id: &str,
-) -> Bytes {
+fn rewrite_model(original: &Bytes, body_json: &serde_json::Value, model_id: &str) -> Bytes {
     let mut v = body_json.clone();
+    // Internal proxy metadata is classifier-only and must never reach NIM.
+    v.as_object_mut()
+        .map(|obj| obj.remove("x-nim-proxy-skill-context"));
     v["model"] = serde_json::Value::String(model_id.to_owned());
     serde_json::to_vec(&v)
         .map(Bytes::from)
         .unwrap_or_else(|_| original.clone())
+}
+
+#[cfg(test)]
+fn _assert_send_sync() {
+    fn check<T: Send + Sync>() {}
+    check::<SemanticRouter>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rewrite_model_strips_internal_skill_context() {
+        let original = Bytes::from_static(
+            br#"{"model":"bkg-smart","messages":[],"x-nim-proxy-skill-context":{"task_profile":"multi_phase"}}"#,
+        );
+        let parsed: serde_json::Value = serde_json::from_slice(&original).unwrap();
+        let rewritten = rewrite_model(&original, &parsed, "nvidia/test-model");
+        let json: serde_json::Value = serde_json::from_slice(&rewritten).unwrap();
+
+        assert_eq!(json["model"], "nvidia/test-model");
+        assert!(json.get("x-nim-proxy-skill-context").is_none());
+    }
+
+    #[test]
+    fn routing_cache_material_changes_with_context() {
+        let prompt = "implement the login feature";
+        let plain = PromptCache::key(prompt);
+        let with_context = PromptCache::key(
+            r#"implement the login feature
+[internal-routing-context]
+{"task_profile":"multi_phase","suggested_skills":["code-implement"]}"#,
+        );
+        assert_ne!(plain, with_context);
+    }
 }

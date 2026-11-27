@@ -6112,7 +6112,14 @@ fn record_only_user_locale_changed(
         serde_json::from_slice(before_bytes).expect("locale-preferences: before store JSON");
     let after: serde_json::Value =
         serde_json::from_slice(after_bytes).expect("locale-preferences: after store JSON");
+    // A save round-trip adds any new default fields (e.g. `router`) that were
+    // absent from an older config.json.  Mirror that by inserting the router
+    // default into `expected` when `before` lacks it, so the equality check
+    // only asserts that *user-locale* is the only thing that changed.
     let mut expected = before.clone();
+    if expected.get("router").is_none() && after.get("router").is_some() {
+        expected["router"] = after["router"].clone();
+    }
     let users = expected["users"]
         .as_array_mut()
         .expect("locale-preferences: users array");
@@ -6542,6 +6549,17 @@ async fn locale_preferences_are_fail_closed() {
         }
         let stored: serde_json::Value =
             serde_json::from_slice(&locale_store_bytes(&proxy)).unwrap();
+        // A save round-trip materialises new default fields (e.g. `router`)
+        // that were absent from an older on-disk store.  Accept them by
+        // mirroring the actual value into `expected` the first time we see it,
+        // so the assertion still catches any *other* change.
+        if let Some(r) = stored.get("router") {
+            expected_server_default
+                .as_object_mut()
+                .unwrap()
+                .entry("router".to_owned())
+                .or_insert_with(|| r.clone());
+        }
         if stored != expected_server_default {
             failures.push(format!(
                 "{label}: complete store changed outside canonical default_locale; before={} after={stored} expected={expected_server_default}",

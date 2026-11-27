@@ -21,8 +21,33 @@ use crate::api::{
 use crate::config::{self, NimKey, Role, StoredConfig, User};
 use crate::{auth, AppState};
 
-mod commit;
-pub use commit::commit;
+/// Commit a candidate store: validate, persist, swap the runtime config and
+/// pool (with rate-state carryover), retune history retention, and only then
+/// publish the candidate as the store's truth. Callers hold the store lock
+/// (`guard`), which is the save-mutex.
+pub fn commit(
+    state: &AppState,
+    guard: &mut StoredConfig,
+    candidate: StoredConfig,
+) -> Result<(), String> {
+    config::validate(&candidate)?;
+    config::save(&state.data_dir, &candidate)
+        .map_err(|e| format!("cannot write the config store: {e}"))?;
+    *state.cfg.write().unwrap() = Arc::new(candidate.runtime());
+    {
+        let mut pool = state.pool.write().unwrap();
+        *pool = Arc::new(pool.rebuild(candidate.pool_specs()));
+    }
+    if candidate.history.days != guard.history.days {
+        state
+            .history
+            .clone()
+            .reconfigure_retention(candidate.history.days, crate::unix_now());
+    }
+    *guard = candidate;
+    state.config_revision.fetch_add(1, Ordering::SeqCst);
+    Ok(())
+}
 
 fn json_error(status: StatusCode, code: &str, message: impl Into<String>) -> Response {
     (status, axum::Json(ApiError::new(code, message))).into_response()
@@ -533,6 +558,10 @@ pub async fn api_config(
         confidence_threshold: sc.router.confidence_threshold,
         verbose_logging: sc.router.verbose_logging,
         models: sc.router.models.clone(),
+        model_probe_enabled: sc.router.model_probe_enabled,
+        model_probe_interval_seconds: sc.router.model_probe_interval_seconds,
+        model_probe_prompt: sc.router.model_probe_prompt.clone(),
+        model_probe_timeout_seconds: sc.router.model_probe_timeout_seconds,
     };
 
     axum::Json(ConfigResponse {
@@ -582,6 +611,14 @@ pub struct RouterReq {
     /// When present, replaces the entire route table.
     #[serde(default)]
     models: Option<Vec<crate::config::ModelEntry>>,
+    #[serde(default)]
+    model_probe_enabled: Option<bool>,
+    #[serde(default)]
+    model_probe_interval_seconds: Option<u64>,
+    #[serde(default)]
+    model_probe_prompt: Option<String>,
+    #[serde(default)]
+    model_probe_timeout_seconds: Option<u64>,
 }
 
 /// `POST /api/settings/router` — admin-only patch for the semantic router.
@@ -611,6 +648,7 @@ pub async fn router_settings(
     }
 
     let mut candidate = guard.clone();
+    let was_probe_enabled = candidate.router.model_probe_enabled;
     let r = &mut candidate.router;
 
     if let Some(v) = req.enabled {
@@ -649,12 +687,37 @@ pub async fn router_settings(
     if let Some(v) = req.models {
         r.models = v;
     }
+    if let Some(v) = req.model_probe_enabled {
+        r.model_probe_enabled = v;
+    }
+    if let Some(v) = req.model_probe_interval_seconds {
+        r.model_probe_interval_seconds = v;
+    }
+    if let Some(v) = req.model_probe_prompt {
+        r.model_probe_prompt = v;
+    }
+    if let Some(v) = req.model_probe_timeout_seconds {
+        r.model_probe_timeout_seconds = v;
+    }
+
+    let should_wake_probe = candidate.router.model_probe_enabled
+        && (!was_probe_enabled
+            || candidate.router.model_probe_interval_seconds
+                != guard.router.model_probe_interval_seconds
+            || candidate.router.model_probe_prompt != guard.router.model_probe_prompt
+            || candidate.router.model_probe_timeout_seconds
+                != guard.router.model_probe_timeout_seconds);
 
     match commit(&state, &mut guard, candidate) {
         Ok(()) => {
-            // Rebuild the semantic router atomically after the config swap.
-            let new_router = crate::build_router(&*guard, &state.http);
+            // Rebuild the semantic router and workflow atomically after the config swap.
+            let new_router = crate::build_router(&guard, &state.http, &state.pool);
+            let new_workflow = crate::build_workflow(new_router.clone());
             *state.semantic_router.write().unwrap() = new_router;
+            *state.router_workflow.write().unwrap() = new_workflow;
+            if should_wake_probe {
+                state.model_probe_wake.notify_one();
+            }
             axum::Json(OkResponse { ok: true }).into_response()
         }
         Err(e) => json_error(StatusCode::BAD_REQUEST, "router_config_error", e),
@@ -680,7 +743,17 @@ pub async fn router_stats(
             fallback: 0,
             total: 0,
         });
-    axum::Json(snap).into_response()
+    let probe = state.model_probe.snapshot();
+    axum::Json(serde_json::json!({
+        "router_enabled": snap.router_enabled,
+        "vision": snap.vision,
+        "cache_hit": snap.cache_hit,
+        "classified": snap.classified,
+        "fallback": snap.fallback,
+        "total": snap.total,
+        "probe": probe
+    }))
+    .into_response()
 }
 
 /// `GET /api/router/decisions` — recent routing decisions, session-gated.
@@ -1787,7 +1860,7 @@ mod tests {
 
     #[test]
     fn users_authorizes_before_password_hashing() {
-        let source = include_str!("mod.rs");
+        let source = include_str!("settings.rs");
         let users = source
             .split_once("pub async fn users(")
             .expect("users handler")
@@ -1812,7 +1885,7 @@ mod tests {
 
     #[test]
     fn setup_claim_admits_hashing_only_through_pre_auth_limiter() {
-        let source = include_str!("mod.rs");
+        let source = include_str!("settings.rs");
         let setup = source
             .split_once("pub async fn setup_submit")
             .expect("setup handler")

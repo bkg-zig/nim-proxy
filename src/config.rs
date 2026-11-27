@@ -48,7 +48,7 @@ pub struct StoredConfig {
 }
 
 /// A single semantic route: classifier key → model ID.
-#[derive(Serialize, Deserialize, Clone, Debug, utoipa::ToSchema)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, utoipa::ToSchema)]
 pub struct ModelEntry {
     pub route_key: String,
     pub model_id: String,
@@ -64,6 +64,14 @@ pub struct RouterCfg {
     /// Whether to activate the router for every `/v1/chat/completions` call.
     #[serde(default)]
     pub enabled: bool,
+    /// The virtual model ID that clients send to reach the router bundle.
+    /// E.g. `"bkg-smart"` — clients address this single name and the router
+    /// picks the real downstream model.  Empty = pass through any model name.
+    #[serde(default)]
+    pub virtual_model_id: String,
+    /// Human-readable display name shown in the dashboard.
+    #[serde(default)]
+    pub virtual_model_name: String,
     /// Model ID used to classify prompts (calls the same upstream).
     #[serde(default)]
     pub classifier_model: String,
@@ -91,6 +99,20 @@ pub struct RouterCfg {
     /// Ordered list of route-key → model-id mappings.
     #[serde(default)]
     pub models: Vec<ModelEntry>,
+    /// Whether the background model prober is active.
+    /// When enabled, the proxy periodically probes all upstream models and
+    /// auto-populates the route table with responsive ones.
+    #[serde(default = "default_probe_enabled")]
+    pub model_probe_enabled: bool,
+    /// How often (in seconds) the prober runs. Default: 7200 (2 hours).
+    #[serde(default = "default_probe_interval")]
+    pub model_probe_interval_seconds: u64,
+    /// Minimal prompt used to probe each model. Default is a single-token ping.
+    #[serde(default = "default_probe_prompt")]
+    pub model_probe_prompt: String,
+    /// Max seconds to wait for a probe response per model. Default: 30.
+    #[serde(default = "default_probe_timeout")]
+    pub model_probe_timeout_seconds: u64,
 }
 
 impl Default for RouterCfg {
@@ -99,10 +121,30 @@ impl Default for RouterCfg {
     }
 }
 
-fn default_cache_ttl() -> u64 { 300 }
-fn default_classifier_timeout() -> f64 { 3.0 }
-fn default_chunk_size() -> usize { 2048 }
-fn default_confidence_threshold() -> f64 { 0.7 }
+fn default_cache_ttl() -> u64 {
+    300
+}
+fn default_classifier_timeout() -> f64 {
+    3.0
+}
+fn default_chunk_size() -> usize {
+    2048
+}
+fn default_confidence_threshold() -> f64 {
+    0.7
+}
+fn default_probe_enabled() -> bool {
+    true
+}
+fn default_probe_interval() -> u64 {
+    7200
+}
+fn default_probe_prompt() -> String {
+    "hello".into()
+}
+fn default_probe_timeout() -> u64 {
+    30
+}
 
 impl Default for StoredConfig {
     fn default() -> Self {
@@ -456,10 +498,8 @@ fn label_ok(s: &str, max: usize) -> bool {
 /// and RFC1918 hosts (local and LAN self-hosted NIM are real use cases).
 pub fn normalize_base_url(base: &str) -> String {
     let trimmed = base.trim().trim_end_matches('/');
-    if trimmed.ends_with("/v1") {
-        trimmed[..trimmed.len() - 3]
-            .trim_end_matches('/')
-            .to_owned()
+    if let Some(without_v1) = trimmed.strip_suffix("/v1") {
+        without_v1.trim_end_matches('/').to_owned()
     } else {
         trimmed.to_owned()
     }

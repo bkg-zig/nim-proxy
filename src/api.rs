@@ -241,6 +241,8 @@ pub struct ConfigResponse {
     pub nim_keys: Vec<NimKeyRow>,
     pub pool: PoolSummary,
     pub role: Role,
+    /// Semantic router config — always present so the operator can enable it.
+    pub router: RouterSettings,
     /// Admin-only; omitted entirely for the `user` role.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
@@ -250,15 +252,14 @@ pub struct ConfigResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub users: Option<Vec<UserRow>>,
-    /// Semantic router config — always present (disabled state is still useful
-    /// to show in the UI so the operator can enable it).
-    pub router: RouterSettings,
 }
 
 /// Router configuration as served to the Settings page.
 #[derive(Serialize, ToSchema)]
 pub struct RouterSettings {
     pub enabled: bool,
+    pub virtual_model_id: String,
+    pub virtual_model_name: String,
     pub classifier_model: String,
     pub vision_model: String,
     pub fallback_model: String,
@@ -268,6 +269,10 @@ pub struct RouterSettings {
     pub confidence_threshold: f64,
     pub verbose_logging: bool,
     pub models: Vec<crate::config::ModelEntry>,
+    pub model_probe_enabled: bool,
+    pub model_probe_interval_seconds: u64,
+    pub model_probe_prompt: String,
+    pub model_probe_timeout_seconds: u64,
 }
 
 /// A stored client key. The secret itself is never served back — only the
@@ -531,6 +536,7 @@ impl Modify for SecurityAddon {
         crate::settings::account,
         crate::settings::locale,
         crate::settings::validate_key,
+        crate::settings::router_settings,
         crate::settings::setup_submit,
         crate::settings::setup_validate_key,
     ),
@@ -557,6 +563,7 @@ impl Modify for SecurityAddon {
         PoolSummary,
         Role,
         RollupPoint,
+        RouterSettings,
         ServerSettings,
         SetupResponse,
         Tail,
@@ -1240,6 +1247,27 @@ mod tests {
         response
     }
 
+    fn router_ui_fixture() -> RouterSettings {
+        RouterSettings {
+            enabled: false,
+            virtual_model_id: String::new(),
+            virtual_model_name: String::new(),
+            classifier_model: String::new(),
+            vision_model: String::new(),
+            fallback_model: String::new(),
+            cache_ttl_seconds: 300,
+            classifier_timeout_seconds: 3.0,
+            chunk_size_chars: 2048,
+            confidence_threshold: 0.7,
+            verbose_logging: false,
+            models: Vec::new(),
+            model_probe_enabled: false,
+            model_probe_interval_seconds: 7200,
+            model_probe_prompt: "hello".into(),
+            model_probe_timeout_seconds: 30,
+        }
+    }
+
     fn server_ui_fixture() -> ServerSettings {
         ServerSettings {
             base_url: "https://integrate.api.nvidia.com".into(),
@@ -1305,6 +1333,7 @@ mod tests {
                 enabled: 0,
             },
             role,
+            router: router_ui_fixture(),
             server: Some(server_ui_fixture()),
             username: username.into(),
             users: Some({
@@ -2472,6 +2501,7 @@ mod tests {
                     enabled: 1,
                 },
                 role: Role::Superuser,
+                router: router_ui_fixture(),
                 server: Some(server),
                 username: "root".into(),
                 users: Some(Vec::new()),
@@ -2565,13 +2595,14 @@ mod tests {
                 enabled: 1,
             },
             role: Role::User,
+            router: router_ui_fixture(),
             server: None,
             username: "alice".into(),
             users: None,
         };
         assert_eq!(
             serde_json::to_string(&user_view).unwrap(),
-            r#"{"client_keys":[],"locale":null,"mode":"open","nim_keys":[],"pool":{"capacity_rpm":40,"enabled":1},"role":"user","username":"alice"}"#
+            r#"{"client_keys":[],"locale":null,"mode":"open","nim_keys":[],"pool":{"capacity_rpm":40,"enabled":1},"role":"user","router":{"enabled":false,"virtual_model_id":"","virtual_model_name":"","classifier_model":"","vision_model":"","fallback_model":"","cache_ttl_seconds":300,"classifier_timeout_seconds":3.0,"chunk_size_chars":2048,"confidence_threshold":0.7,"verbose_logging":false,"models":[],"model_probe_enabled":false,"model_probe_interval_seconds":7200,"model_probe_prompt":"hello","model_probe_timeout_seconds":30},"username":"alice"}"#
         );
         assert_eq!(
             serde_json::to_string(&ValidateKeyResponse::probed(Ok(3))).unwrap(),

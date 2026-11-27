@@ -1,0 +1,19 @@
+[package]
+name = "plugin-rollout"
+version = "0.1.0"
+edition = "2021"
+description = "Feature-Flag-System mit deterministischem Rollout-Kanal und SHA-256-Digest"
+
+[dependencies]
+plugin-core = { path = "../plugin-core" }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+# SHA-256-Digest für deterministischen RolloutSnapshot-Fingerabdruck.
+sha2 = "0.10"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

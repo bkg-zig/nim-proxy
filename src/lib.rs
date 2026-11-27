@@ -7,8 +7,10 @@ mod history;
 mod observation;
 mod pool;
 mod presentation;
+mod prober;
 mod proxy;
 mod router;
+mod router_workflow;
 mod routes;
 mod settings;
 
@@ -134,6 +136,18 @@ pub struct AppState {
     /// Semantic router — rebuilt on every settings save; None when disabled.
     /// Wrapped in RwLock so a settings swap is atomic from the proxy's view.
     pub semantic_router: RwLock<Option<router::SemanticRouter>>,
+    /// Router-Workflow: GuardHook + Task-Signal-Analyse + Skill-Dispatch.
+    /// Rebuilt together with semantic_router on every settings save.
+    /// None when the router is disabled.
+    pub router_workflow: RwLock<Option<router_workflow::RouterWorkflow>>,
+    /// Skill-Router Pipeline für automatische Skill-Erkennung und Prompt-Enhancement.
+    /// Wird beim Start initialisiert und bei Settings-Änderungen nicht neu gebaut.
+    pub skill_pipeline: RwLock<Option<skill_router::Pipeline>>,
+    /// Live status/counters for the background model prober.
+    pub model_probe: Arc<prober::ProbeState>,
+    /// Wakes the background prober immediately after an operator enables or
+    /// changes probe settings, instead of waiting for the next interval tick.
+    pub model_probe_wake: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -200,13 +214,27 @@ fn unix_now() -> u64 {
 pub(crate) fn build_router(
     stored: &config::StoredConfig,
     http: &reqwest::Client,
+    pool: &PoolHandle,
 ) -> Option<router::SemanticRouter> {
     let r = &stored.router;
     if !r.enabled || r.classifier_model.is_empty() {
         return None;
     }
     let base_url = config::normalize_base_url(&stored.upstream.base_url);
-    Some(router::SemanticRouter::new(r.clone(), base_url, http.clone()))
+    Some(router::SemanticRouter::new(
+        r.clone(),
+        base_url,
+        http.clone(),
+        pool.clone(),
+    ))
+}
+
+/// Baut den Router-Workflow aus einem bestehenden SemanticRouter.
+/// Gibt `None` zurück wenn kein Router aktiv ist.
+pub(crate) fn build_workflow(
+    sem_router: Option<router::SemanticRouter>,
+) -> Option<router_workflow::RouterWorkflow> {
+    sem_router.map(router_workflow::RouterWorkflow::neu)
 }
 
 fn capacity_snapshot(pool: &Pool) -> history::CapacitySnapshot {
@@ -648,7 +676,7 @@ pub async fn run() {
 
     // Build the semantic router from the stored config if it is enabled.
     // A disabled router is a zero-cost None.
-    let initial_router = build_router(&stored, &http);
+    let initial_router = build_router(&stored, &http, &pool);
 
     let state = Arc::new(AppState {
         dispatch: Dispatcher::new(pool.clone()),
@@ -668,8 +696,30 @@ pub async fn run() {
         data_dir,
         setup_required: std::sync::atomic::AtomicBool::new(setup_required),
         cfg: RwLock::new(Arc::new(cfg)),
-        semantic_router: RwLock::new(initial_router),
+        semantic_router: RwLock::new(initial_router.clone()),
+        router_workflow: RwLock::new(build_workflow(initial_router)),
+        skill_pipeline: RwLock::new(None),
+        model_probe: Arc::new(prober::ProbeState::default()),
+        model_probe_wake: Arc::new(tokio::sync::Notify::new()),
     });
+
+    // Initialize Skill-Router Pipeline for automatic skill detection and prompt enhancement
+    {
+        use skill_router::{
+            EnhancementEngine, InMemoryCcrStore, KeinProvider, Pipeline, SkillIndex,
+        };
+        use std::sync::Arc;
+        if let Ok(index) = SkillIndex::in_memory() {
+            let index = Arc::new(index);
+            let enhancer = Arc::new(EnhancementEngine::neu(Arc::new(KeinProvider)));
+            let ccr = Arc::new(InMemoryCcrStore::neu());
+            let pipeline = Pipeline::neu(index, enhancer, ccr);
+            *state.skill_pipeline.write().unwrap() = Some(pipeline);
+        }
+    }
+
+    // Start background model prober for auto-discovery of responsive models.
+    let _prober_shutdown = crate::prober::spawn(state.clone());
 
     let dash = || async { page_response(presentation::Page::Dashboard) };
     // Session-gated surface: dashboard, config, history, metrics. The guard
@@ -691,6 +741,12 @@ pub async fn run() {
         .route(routes::API_SETTINGS_ACCOUNT, post(settings::account))
         .route(routes::API_SETTINGS_LOCALE, post(settings::locale))
         .route(routes::API_SETTINGS_ROUTER, post(settings::router_settings))
+        .route(routes::API_ROUTER_STATS, get(settings::router_stats))
+        .route(
+            routes::API_ROUTER_DECISIONS,
+            get(settings::router_decisions),
+        )
+        .route(routes::API_ROUTER_DISCOVER, get(settings::router_discover))
         .route(
             routes::API_SETTINGS_VALIDATE_KEY,
             post(settings::validate_key),

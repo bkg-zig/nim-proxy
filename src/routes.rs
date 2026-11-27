@@ -38,6 +38,9 @@ pub const API_SETTINGS_ACCOUNT: &str = "/settings/account";
 pub const API_SETTINGS_LOCALE: &str = "/settings/locale";
 pub const API_SETTINGS_VALIDATE_KEY: &str = "/settings/validate-key";
 pub const API_SETTINGS_ROUTER: &str = "/settings/router";
+pub const API_ROUTER_STATS: &str = "/router/stats";
+pub const API_ROUTER_DECISIONS: &str = "/router/decisions";
+pub const API_ROUTER_DISCOVER: &str = "/router/discover";
 
 pub const HEALTH: &str = "/health";
 pub const LOGIN: &str = "/login";
@@ -365,6 +368,38 @@ const ROUTES: &[RouteContract] = &[
         phase: Phase::PostSetup,
         probe_path: "/v1/chat/completions",
     },
+    RouteContract {
+        access: Access::OperatorAdmin,
+        method: "POST",
+        openapi: true,
+        path: "/api/settings/router",
+        phase: Phase::PostSetup,
+        probe_path: "/api/settings/router",
+    },
+    RouteContract {
+        access: Access::OperatorAny,
+        method: "GET",
+        openapi: false,
+        path: "/api/router/stats",
+        phase: Phase::PostSetup,
+        probe_path: "/api/router/stats",
+    },
+    RouteContract {
+        access: Access::OperatorAny,
+        method: "GET",
+        openapi: false,
+        path: "/api/router/decisions",
+        phase: Phase::PostSetup,
+        probe_path: "/api/router/decisions",
+    },
+    RouteContract {
+        access: Access::OperatorAny,
+        method: "GET",
+        openapi: false,
+        path: "/api/router/discover",
+        phase: Phase::PostSetup,
+        probe_path: "/api/router/discover",
+    },
 ];
 
 #[cfg(test)]
@@ -372,7 +407,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const REGISTERED_API_PATHS: [&str; 15] = [
+    const REGISTERED_API_PATHS: [&str; 16] = [
         API_LOCALE_BOOTSTRAP,
         API_DASHBOARD,
         API_DASHBOARD_NOW,
@@ -388,12 +423,13 @@ mod tests {
         API_SETTINGS_ACCOUNT,
         API_SETTINGS_LOCALE,
         API_SETTINGS_VALIDATE_KEY,
+        API_SETTINGS_ROUTER,
     ];
 
     fn assert_registered_api_paths(registered_api_paths: &[&str]) {
         assert_eq!(
             registered_api_paths.len(),
-            15,
+            16,
             "route-contract:registration: every nested /api registration must be reconciled"
         );
         for registered_path in registered_api_paths {
@@ -421,7 +457,7 @@ mod tests {
             serde_json::from_str(&crate::api::openapi_json()).expect("generated OpenAPI JSON");
         let paths = spec["paths"].as_object().expect("OpenAPI paths");
 
-        assert_eq!(ROUTES.len(), 36, "route-contract:inventory");
+        assert_eq!(ROUTES.len(), 40, "route-contract:inventory");
         assert_eq!(
             ROUTES
                 .iter()
@@ -468,7 +504,7 @@ mod tests {
                 .iter()
                 .filter(|route| route.phase == Phase::PostSetup)
                 .count(),
-            23,
+            27,
             "route-contract:phase: operator, operator assets, and client routes"
         );
         assert!(

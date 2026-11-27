@@ -1,0 +1,16 @@
+[package]
+name = "plugin-guard-hook"
+version = "0.1.0"
+edition = "2021"
+description = "PreToolUse-Schreibschutz: verhindert verbotene Patterns in LLM-Outputs"
+
+[dependencies]
+plugin-core = { path = "../plugin-core" }
+thiserror = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }

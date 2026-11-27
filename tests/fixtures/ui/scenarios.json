@@ -38,6 +38,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -123,6 +141,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -208,6 +244,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -293,6 +347,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -372,6 +444,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -457,6 +547,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -536,6 +644,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -7595,6 +7721,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -7680,6 +7824,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -7765,6 +7927,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -7850,6 +8030,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -7935,6 +8133,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://fixture.invalid/v1",
       "dashboard": {
@@ -8020,6 +8236,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8105,6 +8339,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8179,6 +8431,24 @@
       "enabled": 1
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8264,6 +8534,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8338,6 +8626,24 @@
       "enabled": 1
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8423,6 +8729,24 @@
       "enabled": 1
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8508,6 +8832,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8593,6 +8935,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8676,6 +9036,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8761,6 +9139,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8846,6 +9242,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8919,6 +9333,24 @@
       "enabled": 1
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -8981,6 +9413,24 @@
       "enabled": 1
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -9066,6 +9516,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -9134,6 +9602,24 @@
       "enabled": 1
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -9213,6 +9699,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {
@@ -9298,6 +9802,24 @@
       "enabled": 2
     },
     "role": "superuser",
+    "router": {
+      "cache_ttl_seconds": 300,
+      "chunk_size_chars": 2048,
+      "classifier_model": "",
+      "classifier_timeout_seconds": 3.0,
+      "confidence_threshold": 0.7,
+      "enabled": false,
+      "fallback_model": "",
+      "model_probe_enabled": false,
+      "model_probe_interval_seconds": 7200,
+      "model_probe_prompt": "hello",
+      "model_probe_timeout_seconds": 30,
+      "models": [],
+      "verbose_logging": false,
+      "virtual_model_id": "",
+      "virtual_model_name": "",
+      "vision_model": ""
+    },
     "server": {
       "base_url": "https://integrate.api.nvidia.com",
       "dashboard": {

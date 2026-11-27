@@ -386,7 +386,10 @@ function renderServer() {
 
 /* ── Router ──────────────────────────────────────────────────────────────── */
 function renderRouter() {
-  const R = SET.router || { enabled: false, classifier_model: '', vision_model: '', fallback_model: '', cache_ttl_seconds: 300, classifier_timeout_seconds: 3.0, chunk_size_chars: 2048, confidence_threshold: 0.7, verbose_logging: false, models: [] };
+  const defaults = { enabled: false, virtual_model_id: '', virtual_model_name: '', classifier_model: '', vision_model: '', fallback_model: '', cache_ttl_seconds: 300, classifier_timeout_seconds: 3.0, chunk_size_chars: 2048, confidence_threshold: 0.7, verbose_logging: false, models: [], model_probe_enabled: false, model_probe_interval_seconds: 7200, model_probe_prompt: 'hello', model_probe_timeout_seconds: 30 };
+  const R = SET.router ? { ...defaults, ...SET.router } : defaults;
+
+
 
   /* build model-route chips from the live list */
   const routeChips = () => (R.models || []).map((m, i) =>
@@ -412,6 +415,14 @@ function renderRouter() {
       <p class="shint" data-i18n="settings.router.models_hint"></p>
 
       <div class="limgrid" data-style="margin-top:6px">
+        <div>
+          <label class="slabel" for="router-virt-id" data-i18n="settings.router.virtual_model_id"></label>
+          <input id="router-virt-id" class="sin" data-style="width:100%" value="${escapeHtml(R.virtual_model_id)}" spellcheck="false" autocomplete="off" data-i18n-attr="placeholder:settings.router.virtual_model_id_placeholder">
+        </div>
+        <div>
+          <label class="slabel" for="router-virt-name" data-i18n="settings.router.virtual_model_name"></label>
+          <input id="router-virt-name" class="sin" data-style="width:100%" value="${escapeHtml(R.virtual_model_name)}" spellcheck="false" autocomplete="off" data-i18n-attr="placeholder:settings.router.virtual_model_name_placeholder">
+        </div>
         <div>
           <label class="slabel" for="router-classifier" data-i18n="settings.router.classifier_model"></label>
           <input id="router-classifier" class="sin" data-style="width:100%" value="${escapeHtml(R.classifier_model)}" spellcheck="false" autocomplete="off">
@@ -449,7 +460,7 @@ function renderRouter() {
           <label class="slabel" for="router-chunk" data-i18n="settings.router.chunk_size"></label>
           <span class="rpmwrap" data-style="display:flex">
             <input id="router-chunk" class="sin" data-style="width:100%;text-align:right" type="number" min="256" max="32768" step="256" value="${+R.chunk_size_chars}">
-            <span class="unitl" data-style="font:400 10.5px var(--mono);color:var(--ink-3)">chars</span>
+            <span class="unitl" data-style="font:400 10.5px var(--mono);color:var(--ink-3)" data-i18n="settings.router.unit.chars"></span>
           </span>
         </div>
         <div>
@@ -466,10 +477,43 @@ function renderRouter() {
       <div class="serr" id="router-perf-err"></div>
     </div>
 
+    <div class="card mb">
+      <h2><span data-i18n="settings.router.probe_heading"></span> <button class="pbtn" id="save-router-probe" data-style="margin-left:auto" data-i18n="settings.common.save"></button></h2>
+      <p class="shint" data-i18n="settings.router.probe_hint"></p>
+      <div class="limgrid" data-style="margin-top:6px">
+        <div>
+          <label class="slabel" for="router-probe-enabled" data-i18n="settings.router.model_probe_enabled"></label>
+          <button class="tog" type="button" id="router-probe-enabled" aria-pressed="${!!R.model_probe_enabled}" data-i18n-attr="aria-label:settings.router.model_probe_enabled"></button>
+        </div>
+        <div>
+          <label class="slabel" for="router-probe-interval" data-i18n="settings.router.model_probe_interval_seconds"></label>
+          <span class="rpmwrap" data-style="display:flex">
+            <input id="router-probe-interval" class="sin" data-style="width:100%;text-align:right" type="number" min="60" step="60" value="${+R.model_probe_interval_seconds}">
+            <span class="unitl" data-i18n="settings.server.unit.seconds"></span>
+          </span>
+        </div>
+        <div>
+          <label class="slabel" for="router-probe-prompt" data-i18n="settings.router.model_probe_prompt"></label>
+          <input id="router-probe-prompt" class="sin" data-style="width:100%" value="${escapeHtml(R.model_probe_prompt)}" spellcheck="false" autocomplete="off">
+        </div>
+        <div>
+          <label class="slabel" for="router-probe-timeout" data-i18n="settings.router.model_probe_timeout_seconds"></label>
+          <span class="rpmwrap" data-style="display:flex">
+            <input id="router-probe-timeout" class="sin" data-style="width:100%;text-align:right" type="number" min="5" max="120" step="1" value="${+R.model_probe_timeout_seconds}">
+            <span class="unitl" data-i18n="settings.server.unit.seconds"></span>
+          </span>
+        </div>
+      </div>
+      <div class="serr" id="router-probe-err"></div>
+    </div>
+
     <div class="card">
-      <h2><span data-i18n="settings.router.routes_heading"></span></h2>
+      <h2><span data-i18n="settings.router.routes_heading"></span>
+        <button class="gbtn" id="route-discover" data-style="margin-left:auto;font-size:11px" data-i18n="settings.router.discover"></button>
+      </h2>
       <p class="shint" data-i18n="settings.router.routes_hint"></p>
       <div id="router-chips">${routeChips()}</div>
+      <div id="router-discovered" data-style="margin-top:10px"></div>
       <div class="addrow" data-style="margin-top:14px">
         <input id="route-key"   class="sin" data-style="flex:1;min-width:120px" data-i18n-attr="placeholder:settings.router.placeholder_key,aria-label:settings.router.placeholder_key"   autocomplete="off" spellcheck="false">
         <input id="route-model" class="sin" data-style="flex:2;min-width:180px" data-i18n-attr="placeholder:settings.router.placeholder_model,aria-label:settings.router.placeholder_model" autocomplete="off" spellcheck="false">
@@ -481,6 +525,31 @@ function renderRouter() {
 
   applyStatic($('setbody'));
 
+  /* ── discover upstream models ────────────────────────────────────────── */
+  $('route-discover').addEventListener('click', async () => {
+    $('route-discover').disabled = true;
+    try {
+      const j = await (await fetch('/api/router/discover')).json();
+      const existing = new Set((R.models || []).map(m => m.model_id));
+      const fresh = (j.models || []).filter(id => !existing.has(id));
+      if (!fresh.length) {
+        $('router-discovered').innerHTML = `<span class="kmeta" data-i18n="settings.router.discover_none"></span>`;
+        applyStatic($('router-discovered'));
+      } else {
+        $('router-discovered').innerHTML = `<div class="slabel" data-i18n="settings.router.discover_found"></div>` +
+          fresh.map(id => `<span class="ochip" data-style="cursor:pointer" data-model="${escapeHtml(id)}"><b>${escapeHtml(id)}</b><span data-style="font:400 10.5px var(--mono);color:var(--ink-3);margin-left:4px" data-i18n="settings.router.discover_click"></span></span>`).join('');
+        applyStatic($('router-discovered'));
+        for (const chip of $('router-discovered').querySelectorAll('[data-model]')) {
+          chip.addEventListener('click', () => {
+            $('route-model').value = chip.dataset.model;
+            $('route-key').focus();
+          });
+        }
+      }
+    } catch (e) { note('router-routes-err', e.message); }
+    finally { $('route-discover').disabled = false; }
+  });
+
   /* toggle router on/off */
   $('router-tog').addEventListener('click', async () => {
     const next = $('router-tog').getAttribute('aria-pressed') !== 'true';
@@ -490,19 +559,34 @@ function renderRouter() {
     } catch (e) { note('router-tog-err', e.message); }
   });
 
+  /* model probe enabled toggle - delegated to survive re-renders */
+  $('setbody').addEventListener('click', async (e) => {
+    const btn = e.target.closest('#router-probe-enabled');
+    if (!btn) return;
+    const next = btn.getAttribute('aria-pressed') !== 'true';
+    btn.setAttribute('aria-pressed', String(next));
+    try {
+      await sPost('/api/settings/router', { model_probe_enabled: next });
+      await new Promise(r => setTimeout(r, 300));
+      await loadSettings();
+    } catch (err) { note('router-probe-err', err.message); }
+  });
+
   /* verbose logging toggle — local only, saved with perf */
   $('router-verbose').addEventListener('click', () =>
     $('router-verbose').setAttribute('aria-pressed', $('router-verbose').getAttribute('aria-pressed') !== 'true'));
 
-  /* save core model IDs */
+  /* save core model IDs + virtual model */
   $('save-router-core').addEventListener('click', async () => {
-    const classifier_model = $('router-classifier').value.trim();
-    const vision_model     = $('router-vision').value.trim();
-    const fallback_model   = $('router-fallback').value.trim();
+    const virtual_model_id   = $('router-virt-id').value.trim();
+    const virtual_model_name = $('router-virt-name').value.trim();
+    const classifier_model   = $('router-classifier').value.trim();
+    const vision_model       = $('router-vision').value.trim();
+    const fallback_model     = $('router-fallback').value.trim();
     if (!classifier_model) return noteMessage('router-core-err', 'settings.router.error.classifier_required');
     if (!fallback_model)   return noteMessage('router-core-err', 'settings.router.error.fallback_required');
     try {
-      await sPost('/api/settings/router', { classifier_model, vision_model, fallback_model });
+      await sPost('/api/settings/router', { virtual_model_id, virtual_model_name, classifier_model, vision_model, fallback_model });
       if (await loadSettings(true)) noteMessage('router-core-err', 'settings.validation.saved', {}, true);
     } catch (e) { if (await loadSettings()) note('router-core-err', e.message); }
   });
@@ -528,6 +612,20 @@ function renderRouter() {
       });
       if (await loadSettings(true)) noteMessage('router-perf-err', 'settings.validation.saved', {}, true);
     } catch (e) { if (await loadSettings()) note('router-perf-err', e.message); }
+  });
+
+  /* save probe settings */
+  $('save-router-probe').addEventListener('click', async () => {
+    const model_probe_enabled = $('router-probe-enabled').getAttribute('aria-pressed') === 'true';
+    const model_probe_interval_seconds = Math.max(60, Math.round(+$('router-probe-interval').value || 7200));
+    const model_probe_prompt = $('router-probe-prompt').value.trim() || 'hello';
+    const model_probe_timeout_seconds = Math.max(5, Math.min(120, Math.round(+$('router-probe-timeout').value || 30)));
+    try {
+      await sPost('/api/settings/router', {
+        model_probe_enabled, model_probe_interval_seconds, model_probe_prompt, model_probe_timeout_seconds,
+      });
+      if (await loadSettings(true)) noteMessage('router-probe-err', 'settings.validation.saved', {}, true);
+    } catch (e) { if (await loadSettings()) note('router-probe-err', e.message); }
   });
 
   /* delete a route chip */

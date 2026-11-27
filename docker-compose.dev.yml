@@ -1,22 +1,22 @@
 # Build-from-source override for development.
 # Public endpoint: https://nim.eysho.info
 services:
-  nim-proxy:
-    image: nim-proxy:dev
+  bkg-nim-proxy:
+    image: bkg-nim-proxy:dev
     build: .
     networks:
       bkg_net:
         aliases:
-          - nim-proxy
+          - bkg-nim-proxy
     labels:
       - traefik.enable=true
       - traefik.docker.network=bkg_net
-      - traefik.http.routers.nim-proxy.rule=Host(`nim.eysho.info`)
+      - traefik.http.routers.nim-proxy.rule=Host(`bkg-nim.eysho.info`)
       - traefik.http.routers.nim-proxy.entrypoints=websecure
       - traefik.http.routers.nim-proxy.tls=true
       - traefik.http.routers.nim-proxy.tls.certresolver=le
       - traefik.http.routers.nim-proxy.service=nim-proxy
-      - traefik.http.services.nim-proxy.loadbalancer.server.port=9090
+      - traefik.http.services.nim-proxy.loadbalancer.server.port=7070
 
 networks:
   bkg_net:
