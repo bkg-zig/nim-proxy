@@ -874,11 +874,24 @@ impl RaceRequest {
             // request_timeout/stream_idle and the caller's absolute deadline.
             let resp = match tokio::time::timeout_at(self.deadline.into(), request.send()).await {
                 Ok(Ok(resp)) => resp,
-                Ok(Err(_)) => {
+                Ok(Err(e)) => {
+                    tracing::warn!(
+                        attempt = ordinal,
+                        lane = slot.lane,
+                        error = %e,
+                        "racing upstream connection error, retrying"
+                    );
                     enter_cooldown(&slot, "connect", Duration::from_secs(5));
                     continue;
                 }
-                Err(_) => return Err(()),
+                Err(_) => {
+                    tracing::warn!(
+                        attempt = ordinal,
+                        model = %ctx.model,
+                        "racing attempt exceeded the request deadline"
+                    );
+                    return Err(());
+                }
             };
             if resp.status() == reqwest::StatusCode::BAD_REQUEST && injected {
                 self.state
@@ -898,11 +911,23 @@ impl RaceRequest {
                     .map_err(|_| ())?
                     .map_err(|_| ())?;
                 if governor::is_worker_exhausted(&detail) {
+                    tracing::info!(
+                        attempt = ordinal,
+                        model = %ctx.model,
+                        "upstream worker exhaustion; racing attempt drains with the model"
+                    );
                     self.state.governor.note_exhausted(
                         &ctx.model,
                         self.cfg.governor.overrides.get(&ctx.model).copied(),
                     );
                 } else {
+                    tracing::info!(
+                        attempt = ordinal,
+                        lane = slot.lane,
+                        %status,
+                        ?backoff,
+                        "racing attempt benched, retrying"
+                    );
                     enter_cooldown(&slot, status.as_str(), backoff);
                 }
                 continue;
@@ -1756,11 +1781,22 @@ async fn buffered(
             // from this iteration), then an RPM slot.
             let Ok(_permit) = acquire_model_permit(&state, &cfg, &ctx, deadline, || true).await
             else {
+                tracing::warn!(
+                    model = %ctx.model,
+                    waited = ?cfg.max_wait,
+                    "no model permit within max_wait; returning 504"
+                );
                 record_request(&ctx, "504");
                 return gateway_timeout(&cfg, state.pool().len());
             };
             let Some(slot) = reserve_slot(&state, cfg.heartbeat, deadline, prefer, || true).await
             else {
+                tracing::warn!(
+                    model = %ctx.model,
+                    waited = ?cfg.max_wait,
+                    pool = state.pool().len(),
+                    "no upstream slot within max_wait; returning 504"
+                );
                 record_request(&ctx, "504");
                 return gateway_timeout(&cfg, state.pool().len());
             };
@@ -1796,6 +1832,10 @@ async fn buffered(
                 // key capacity on a failover that cannot help.
                 let detail = resp.text().await.unwrap_or_default();
                 if governor::is_worker_exhausted(&detail) {
+                    tracing::info!(
+                        model = %ctx.model,
+                        "upstream worker exhaustion; retrying after the model drain"
+                    );
                     state.governor.note_exhausted(
                         &ctx.model,
                         cfg.governor.overrides.get(&ctx.model).copied(),

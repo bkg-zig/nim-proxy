@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Pacing and retry visibility: buffered requests that exhaust `max_wait`
+  waiting for a model permit or an RPM slot now log the 504 with the wait
+  duration and pool size, upstream worker-exhaustion retries log per attempt,
+  and racing attempts log connection failures, lane benching, and deadline
+  exits. These paths previously surfaced only in metrics, so a degraded or
+  hanging upstream looked like a silent hang with zero diagnostics.
 - Racing compilation, completion-order selection, task cancellation and
   performance sample accounting. Missing TTFT is excluded from rankings;
   buffered completion latency is never reported as time to first token.
