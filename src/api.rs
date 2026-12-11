@@ -772,7 +772,7 @@ fn message_request_schema() -> Object {
     let thinking = one_of(vec![
         bool::schema(),
         ObjectBuilder::new()
-            .property("type", string_enum(&["enabled", "disabled"]))
+            .property("type", string_enum(&["enabled", "disabled", "adaptive"]))
             .property("budget_tokens", u64::schema())
             .build()
             .into(),

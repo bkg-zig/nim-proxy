@@ -60,6 +60,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The Anthropic Messages bridge accepts Claude Code's default
+  `thinking.type: "adaptive"` as a no-op, leaving NIM's thinking behavior
+  untouched instead of returning HTTP 400. Unknown thinking types remain
+  rejected with `invalid_thinking`; enabled/disabled behavior is unchanged.
+
 - Racing compilation, completion-order selection, task cancellation and
   performance sample accounting. Missing TTFT is excluded from rankings;
   buffered completion latency is never reported as time to first token.

@@ -3891,6 +3891,220 @@ async fn messages_bridge_thinking_block_from_reasoning_content() {
     assert_eq!(mock.state.hit_count(), 2, "the 400 stays off the pipeline");
 }
 
+#[tokio::test]
+async fn messages_bridge_adaptive_thinking_text_stream_has_no_nim_override() {
+    let mock = start_mock().await;
+    let proxy = start_proxy(&mock.url, &[]).await;
+
+    let resp = client()
+        .post(proxy.url("/v1/messages"))
+        .json(&serde_json::json!({
+            "model": "mock/model-a",
+            "max_tokens": 64,
+            "stream": true,
+            "thinking": {"type": "adaptive"},
+            "messages": [{"role": "user", "content": "adaptive text"}]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resp.status(),
+        200,
+        "adaptive thinking is accepted: {resp:?}"
+    );
+    let body = read_sse(resp).await;
+    for marker in [
+        "event: message_start",
+        "event: content_block_start",
+        "\"type\":\"text_delta\"",
+        "event: message_stop",
+    ] {
+        assert!(body.contains(marker), "missing {marker}: {body}");
+    }
+
+    {
+        let hits = mock.state.hits.lock().unwrap();
+        assert_eq!(hits.len(), 1, "adaptive request reaches NIM exactly once");
+        let upstream = &hits[0].body;
+        for key in [
+            "thinking",
+            "reasoning_effort",
+            "chat_template_kwargs",
+            "enable_thinking",
+        ] {
+            assert!(upstream.get(key).is_none(), "unexpected {key}: {upstream}");
+        }
+        assert_eq!(upstream["stream_options"]["include_usage"], true);
+    }
+
+    let rejected = client()
+        .post(proxy.url("/v1/messages"))
+        .json(&serde_json::json!({
+            "model": "mock/model-a",
+            "max_tokens": 64,
+            "thinking": {"type": "sometimes"},
+            "messages": [{"role": "user", "content": "still invalid"}]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(rejected.status(), 400, "unknown thinking stays fail-closed");
+    let error: serde_json::Value = rejected.json().await.unwrap();
+    assert_eq!(error["error"]["code"], "invalid_thinking");
+    assert_eq!(
+        mock.state.hit_count(),
+        1,
+        "invalid thinking adds no NIM hit"
+    );
+}
+
+#[tokio::test]
+async fn messages_bridge_adaptive_read_tool_round_trip() {
+    let mock = start_mock().await;
+    let proxy = start_proxy(&mock.url, &[]).await;
+    let tools = serde_json::json!([{
+        "name": "Read",
+        "input_schema": {
+            "type": "object",
+            "properties": {"file_path": {"type": "string"}}
+        }
+    }]);
+    let first_completion = serde_json::json!({
+        "id": "mock-read",
+        "object": "chat.completion",
+        "choices": [{
+            "index": 0,
+            "message": {
+                "role": "assistant",
+                "tool_calls": [{
+                    "index": 0,
+                    "id": "call_read_1",
+                    "type": "function",
+                    "function": {
+                        "name": "Read",
+                        "arguments": "{\"file_path\":\"/tmp/example.txt\"}"
+                    }
+                }]
+            },
+            "finish_reason": "tool_calls"
+        }],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 2}
+    });
+    mock.state.push(support::Behavior::ExactResponse {
+        content_type: "application/json".to_owned(),
+        body: first_completion.to_string(),
+    });
+
+    let first = client()
+        .post(proxy.url("/v1/messages"))
+        .json(&serde_json::json!({
+            "model": "mock/model-a",
+            "max_tokens": 64,
+            "thinking": {"type": "adaptive"},
+            "tools": tools,
+            "messages": [{"role": "user", "content": "read the example"}]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        first.status(),
+        200,
+        "adaptive Read offer is accepted: {first:?}"
+    );
+    let message: serde_json::Value = first.json().await.unwrap();
+    assert_eq!(message["content"][0]["type"], "tool_use");
+    assert_eq!(message["content"][0]["name"], "Read");
+    assert_eq!(
+        message["content"][0]["input"]["file_path"],
+        "/tmp/example.txt"
+    );
+    assert_eq!(
+        message["content"][0]["caller"],
+        serde_json::json!({"type": "direct"})
+    );
+
+    {
+        let hits = mock.state.hits.lock().unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].body["tools"][0]["function"]["name"], "Read");
+        assert!(hits[0].body.get("thinking").is_none());
+    }
+
+    mock.state.push(support::Behavior::ExactResponse {
+        content_type: "application/json".to_owned(),
+        body: serde_json::json!({
+            "id": "mock-read-done",
+            "object": "chat.completion",
+            "choices": [{
+                "index": 0,
+                "message": {"role": "assistant", "content": "done"},
+                "finish_reason": "stop"
+            }],
+            "usage": {}
+        })
+        .to_string(),
+    });
+    let second = client()
+        .post(proxy.url("/v1/messages"))
+        .json(&serde_json::json!({
+            "model": "mock/model-a",
+            "max_tokens": 64,
+            "thinking": {"type": "adaptive"},
+            "tools": tools,
+            "messages": [
+                {"role": "user", "content": "read the example"},
+                {"role": "assistant", "content": message["content"].clone()},
+                {
+                    "role": "user",
+                    "content": {
+                        "type": "tool_result",
+                        "tool_use_id": "call_read_1",
+                        "content": "file body"
+                    }
+                }
+            ]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        second.status(),
+        200,
+        "adaptive tool_result is accepted: {second:?}"
+    );
+
+    let hits = mock.state.hits.lock().unwrap();
+    assert_eq!(hits.len(), 2, "Read round trip reaches NIM twice");
+    let messages = &hits[1].body["messages"];
+    assert_eq!(messages[0]["role"], "user");
+    assert_eq!(messages[1]["role"], "assistant");
+    assert_eq!(messages[1]["tool_calls"][0]["id"], "call_read_1");
+    assert_eq!(messages[1]["tool_calls"][0]["function"]["name"], "Read");
+    assert_eq!(
+        messages[1]["tool_calls"][0]["function"]["arguments"],
+        "{\"file_path\":\"/tmp/example.txt\"}"
+    );
+    assert_eq!(messages[2]["role"], "tool");
+    assert_eq!(messages[2]["tool_call_id"], "call_read_1");
+    assert_eq!(messages[2]["content"], "file body");
+    for hit in hits.iter() {
+        for key in [
+            "thinking",
+            "reasoning_effort",
+            "chat_template_kwargs",
+            "enable_thinking",
+        ] {
+            assert!(
+                hit.body.get(key).is_none(),
+                "unexpected {key}: {}",
+                hit.body
+            );
+        }
+    }
+}
+
 /// T6: a `stream: true` bridge request rides the pacing loop; control
 /// frames land before the stream commits (retained byte-exact for the
 /// replay contract), the client then gets the translated Anthropic event

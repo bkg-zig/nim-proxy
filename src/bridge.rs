@@ -594,10 +594,15 @@ pub fn resolve_thinking(
             let kind = match o.get("type").and_then(Value::as_str) {
                 Some("enabled" | "enable" | "on" | "true") => true,
                 Some("disabled" | "disable" | "off" | "false") => false,
+                // Claude Code's adaptive preference is a no-op here: leave
+                // NIM's thinking behavior untouched, not a forced disable.
+                Some("adaptive") => false,
                 Some(t) => {
                     return Err(invalid(
                         "invalid_thinking",
-                        &format!("thinking.type only supports enabled or disabled, got {t:?}"),
+                        &format!(
+                            "thinking.type only supports enabled, disabled, or adaptive, got {t:?}"
+                        ),
                     ))
                 }
                 None => o.get("enabled").and_then(Value::as_bool).unwrap_or(false),
@@ -1994,8 +1999,39 @@ mod tests {
             "thinking": { "type": "disabled", "budget_tokens": 0 },
             "messages": []
         }));
+        let baseline = conv(&json!({ "model": "m", "messages": [] }));
         assert_eq!(p.thinking, ThinkingMeta::default());
         assert!(!p.thinking.enabled);
+        assert_eq!(p.json, baseline.json);
+    }
+
+    #[test]
+    fn green_thinking_adaptive_is_a_no_op() {
+        let p = conv(&json!({
+            "model": "m",
+            "max_tokens": 2048,
+            "temperature": 0.2,
+            "thinking": { "type": "adaptive" },
+            "messages": []
+        }));
+        let baseline = conv(&json!({
+            "model": "m",
+            "max_tokens": 2048,
+            "temperature": 0.2,
+            "messages": []
+        }));
+        assert_eq!(p.thinking, ThinkingMeta::default());
+        assert_eq!(p.json, baseline.json);
+        for key in [
+            "thinking",
+            "reasoning_effort",
+            "chat_template_kwargs",
+            "enable_thinking",
+        ] {
+            assert!(p.json.get(key).is_none(), "unexpected {key}: {}", p.json);
+        }
+        assert_eq!(p.json["max_tokens"], 2048);
+        assert_eq!(p.json["temperature"], 0.2);
     }
 
     #[test]
@@ -2043,7 +2079,13 @@ mod tests {
 
     #[test]
     fn red_thinking_malformed_shape_or_type() {
-        for v in [json!("always"), json!({ "type": "sometimes" }), json!(null)] {
+        for v in [
+            json!("always"),
+            json!({ "type": "sometimes" }),
+            json!({ "type": "auto" }),
+            json!({ "type": "adaptive " }),
+            json!(null),
+        ] {
             let r = to_chat_payload(&json!({ "model": "m", "thinking": v, "messages": [] }), "");
             assert!(
                 matches!(
@@ -2056,6 +2098,14 @@ mod tests {
                 "malformed thinking: {v:?} -> {r:?}"
             );
         }
+        let error = to_chat_payload(
+            &json!({ "model": "m", "thinking": { "type": "auto" }, "messages": [] }),
+            "",
+        )
+        .unwrap_err();
+        assert_eq!(error.code, "invalid_thinking");
+        assert!(error.message.contains("enabled, disabled, or adaptive"));
+
         // A null type reads as an object without an `enabled` flag: disabled.
         let p = conv(&json!({ "model": "m", "thinking": { "type": null }, "messages": [] }));
         assert!(!p.thinking.enabled);
