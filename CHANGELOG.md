@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Streaming bridge block sequencing: switching between reasoning, text, and
+  tool content now emits the previous block's `content_block_stop` before the
+  next block's `content_block_start`, instead of closing every block in
+  reverse order at stream end. Strict Anthropic clients (Claude Code) treated
+  the late thinking stop as an invalid sequence and dropped the translated
+  text, so assistant turns of reasoning models ended with an empty result.
 - Racing compilation, completion-order selection, task cancellation and
   performance sample accounting. Missing TTFT is excluded from rankings;
   buffered completion latency is never reported as time to first token.

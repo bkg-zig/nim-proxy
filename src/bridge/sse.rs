@@ -39,6 +39,10 @@ pub(crate) enum OpenKind {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct OpenBlock {
     kind: OpenKind,
+    /// Set once the block's `content_block_stop` has been emitted. Closed
+    /// entries stay in the vec so every block's content index remains
+    /// stable for the lifetime of the stream.
+    closed: bool,
 }
 
 /// Request-side metadata the translator needs to render tool blocks
@@ -146,7 +150,7 @@ impl StreamTranslator {
         self.finishing = true;
         let mut out: Vec<Bytes> = vec![];
         self.decode(&mut out);
-        self.close_open_blocks(&mut out);
+        self.close_active_blocks(&mut out);
         if self.start_emitted {
             out.push(self.message_delta());
             out.push(self.event("message_stop", &json!({ "type": "message_stop" })));
@@ -224,7 +228,10 @@ impl StreamTranslator {
                 "content_block": block
             }),
         );
-        self.open.push(OpenBlock { kind });
+        self.open.push(OpenBlock {
+            kind,
+            closed: false,
+        });
         ev
     }
 
@@ -269,18 +276,36 @@ impl StreamTranslator {
         )
     }
 
-    fn close_open_blocks(&mut self, out: &mut Vec<Bytes>) {
-        for i in (0..self.open.len()).rev() {
-            out.push(self.content_block_stop(i));
-            self.open.remove(i);
+    /// Emit `content_block_stop` for every still-open block, in index
+    /// order, marking each closed. Idempotent: a closed block never emits
+    /// a second stop. Anthropic blocks are strictly sequential — a new
+    /// block's `content_block_start` must always follow the previous
+    /// block's `content_block_stop`, so block switches route through here.
+    fn close_active_blocks(&mut self, out: &mut Vec<Bytes>) {
+        let to_close: Vec<usize> = self
+            .open
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| (!b.closed).then_some(i))
+            .collect();
+        for i in &to_close {
+            out.push(self.content_block_stop(*i));
+        }
+        for i in to_close {
+            self.open[i].closed = true;
         }
     }
 
     /// Open or reuse the stream's text block.
     fn text_index(&mut self, out: &mut Vec<Bytes>) -> usize {
-        if self.open.last().is_some_and(|b| b.kind == OpenKind::Text) {
+        if self
+            .open
+            .last()
+            .is_some_and(|b| b.kind == OpenKind::Text && !b.closed)
+        {
             return self.open.len() - 1;
         }
+        self.close_active_blocks(out);
         let index = self.open.len();
         out.push(self.content_block_start(
             index,
@@ -290,15 +315,17 @@ impl StreamTranslator {
         index
     }
 
-    /// Open or reuse the stream's thinking block.
+    /// Open or reuse the stream's thinking block. Closes any other open
+    /// block first — see [`Self::close_active_blocks`].
     fn thinking_index(&mut self, out: &mut Vec<Bytes>) -> usize {
         if self
             .open
             .last()
-            .is_some_and(|b| b.kind == OpenKind::Thinking)
+            .is_some_and(|b| b.kind == OpenKind::Thinking && !b.closed)
         {
             return self.open.len() - 1;
         }
+        self.close_active_blocks(out);
         let index = self.open.len();
         out.push(self.content_block_start(
             index,
@@ -335,6 +362,9 @@ impl StreamTranslator {
             block["caller"] = json!({ "type": "direct" });
         }
         let block_json = block.clone();
+        // A still-open thinking/text block closes here: the tool block's
+        // start must follow the previous block's stop.
+        self.close_active_blocks(out);
         out.push(self.content_block_start(index, &block_json, OpenKind::Tool));
         self.tool_slot[call_index] = index + 1;
         index
@@ -464,7 +494,7 @@ impl StreamTranslator {
             if let Some(r) = c.get("finish_reason").and_then(Value::as_str) {
                 if !r.is_empty() {
                     self.finish_reason = Some(map_stop_reason(r));
-                    self.close_open_blocks(out);
+                    self.close_active_blocks(out);
                 }
             }
         }
@@ -695,6 +725,82 @@ mod tests {
         assert!(
             !joined.contains("partial_json\":\"\""),
             "no empty JSON fragment: {joined:?}"
+        );
+    }
+
+    /// Position of the serialized event for `(kind, index)`, where kind is
+    /// one of the content_block event names. serde_json serializes the
+    /// json! objects alphabetically, so the index precedes the type.
+    fn position_of(joined: &str, event: &str, index: usize) -> usize {
+        joined
+            .find(&format!("\"index\":{index},\"type\":\"{event}\""))
+            .unwrap_or_else(|| panic!("{event} for index {index} missing: {joined:?}"))
+    }
+
+    /// Anthropic blocks are strictly sequential: switching from reasoning
+    /// to content must close the thinking block before the text block
+    /// opens. A late `content_block_stop` (previously emitted only at
+    /// stream end, after the text block had already opened and closed)
+    /// makes strict clients such as Claude Code drop the text, so the
+    /// conversation shows an assistant turn with no visible reply.
+    #[test]
+    fn red_thinking_stop_precedes_text_start() {
+        let stream = concat!(
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"why \"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"42\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"\"},\"finish_reason\":\"stop\"}]}\n\n"
+        );
+        let joined = joined(&events(stream));
+        let stop0 = position_of(&joined, "content_block_stop", 0);
+        let start1 = position_of(&joined, "content_block_start", 1);
+        assert!(
+            stop0 < start1,
+            "thinking block must stop before the text block starts"
+        );
+    }
+
+    /// Interleaved reasoning/content deltas produce a fresh block per
+    /// switch, with every stop preceding the next start.
+    #[test]
+    fn red_interleaved_blocks_stop_before_each_new_start() {
+        let stream = concat!(
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"a\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"c\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"d\"},\"finish_reason\":\"stop\"}]}\n\n"
+        );
+        let joined = joined(&events(stream));
+        let order = [
+            ("content_block_start", 0),
+            ("content_block_stop", 0),
+            ("content_block_start", 1),
+            ("content_block_stop", 1),
+            ("content_block_start", 2),
+            ("content_block_stop", 2),
+            ("content_block_start", 3),
+            ("content_block_stop", 3),
+        ];
+        let mut last = 0;
+        for (event, index) in order {
+            let pos = position_of(&joined, event, index);
+            assert!(pos > last, "{event}:{index} out of order: {joined:?}");
+            last = pos;
+        }
+    }
+
+    /// The same sequencing rule applies when a tool call follows reasoning.
+    #[test]
+    fn red_thinking_stop_precedes_tool_start() {
+        let stream = concat!(
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"plan\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"f\",\"arguments\":\"{}\"}}]},\"finish_reason\":\"tool_calls\"}]}\n\n"
+        );
+        let joined = joined(&events(stream));
+        let stop0 = position_of(&joined, "content_block_stop", 0);
+        let start1 = position_of(&joined, "content_block_start", 1);
+        assert!(
+            stop0 < start1,
+            "thinking block must stop before the tool block starts"
         );
     }
 }

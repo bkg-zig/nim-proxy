@@ -4008,6 +4008,70 @@ async fn messages_bridge_stream_translates_upstream_chunks_to_anthropic_events()
     );
 }
 
+/// T6: a reasoning model's streamed `reasoning_content` becomes a thinking
+/// block that CLOSES before the text block opens — the strictly sequential
+/// content_block ordering Anthropic clients rely on. A late stop (the old
+/// behavior: every block closed in reverse at stream end) makes strict
+/// clients such as Claude Code drop the text, so the turn ends with an
+/// empty result.
+#[tokio::test]
+async fn messages_bridge_stream_thinking_stops_before_text_opens() {
+    let mock = start_mock().await;
+    let proxy = start_proxy(&mock.url, &[]).await;
+
+    let sse_body = concat!(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"why \"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"42\"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"the answer\"}}]}\n\n",
+        "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":2}}\n\n",
+        "data: [DONE]\n\n",
+    );
+    mock.state.push(support::Behavior::ExactResponse {
+        content_type: "text/event-stream".to_owned(),
+        body: sse_body.to_owned(),
+    });
+
+    let resp = client()
+        .post(proxy.url("/v1/messages"))
+        .json(&serde_json::json!({
+            "model": "mock/model-a",
+            "max_tokens": 64,
+            "stream": true,
+            "messages": [{"role": "user", "content": "stream me"}]
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 200, "bridge stream is a 200 event stream");
+    let body = read_sse(resp).await;
+
+    let commit = body
+        .find("event: message_start")
+        .expect("stream commits to an Anthropic event");
+    let after = &body[commit..];
+
+    assert!(
+        after.contains("\"type\":\"thinking_delta\""),
+        "reasoning streams as thinking deltas: {body}"
+    );
+    let stop_thinking = after
+        .find(r#""index":0,"type":"content_block_stop""#)
+        .expect("the thinking block stops: {body}");
+    let start_text = after
+        .find(r#""index":1,"type":"content_block_start""#)
+        .expect("the text block opens: {body}");
+    assert!(
+        stop_thinking < start_text,
+        "thinking stop must precede text start: {body}"
+    );
+    assert!(
+        after.contains(r#""text":"the answer""#),
+        "the text delta lands after the switch: {body}"
+    );
+    assert!(after.contains("event: message_stop"), "{body}");
+}
+
 /// T6: `tool_calls` deltas render as `tool_use` blocks with
 /// `input_json_delta` fragments; the caller echo lands on the offered tool;
 /// `finish_reason: tool_calls` maps to `stop_reason: tool_use`.
